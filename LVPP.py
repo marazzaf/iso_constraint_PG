@@ -7,10 +7,10 @@ from scipy.special import factorial
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 4
 
-#Square domain
-N = 10
-H = 4
-mesh = RectangleMesh(N, N, H, H, diagonal='crossed')
+#Loading mesh and initial guess for the deformation
+with CheckpointFile("deformation.h5", 'r') as afile:
+    mesh = afile.load_mesh("mesh")
+    y0 = afile.load_function(mesh, "deformation")
 
 #Mesh size
 h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
@@ -24,6 +24,7 @@ PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
 #Bilinear form
 sol = Function(Z, name='solution')
+sol.sub(0).assign(y0) #Put initial guess in the function
 y,psi = split(sol)
 v,phi = TestFunctions(Z)
 F = inner(grad(grad(y)), grad(grad(v))) * dx
@@ -98,8 +99,8 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     "snes_type": "newtonls",
     "ksp_type": "preonly",
     "pc_type": "lu",
-    'pc_factor_mat_solver_type': 'mumps',
-    'ksp_monitor': None
+    'pc_factor_mat_solver_type': 'mumps'
+    #'ksp_monitor': None
 })
 
 #Iterative solve

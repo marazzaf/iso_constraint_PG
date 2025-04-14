@@ -6,7 +6,7 @@ import sys
 #Square domain
 N = 50
 H = 4
-mesh = RectangleMesh(N, N, H, H, diagonal='crossed')
+mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
 #FEM space
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
@@ -64,3 +64,8 @@ PETSc.Sys.Print('Total energy: %.3e' % E)
 #Writing solution
 file = VTKFile('sol.pvd')
 file.write(y)
+
+#Save results
+with CheckpointFile("deformation.h5", 'w') as afile:
+    afile.save_mesh(mesh)  # optional
+    afile.save_function(y)
