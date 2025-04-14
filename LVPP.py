@@ -61,8 +61,8 @@ F += inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
 #Coding the rhs for the LVPP
 tau = hmax #time step
 psi_prev = Function(W)
-F += inner(psi, grad(v)) / tau * dx
-F += -inner(psi_prev, grad(v)) / tau * dx
+F += inner(div(psi), v) / tau * dx
+F += -inner(div(psi_prev), v) / tau * dx
 
 def mat_exp(X, k):
     #Initial
