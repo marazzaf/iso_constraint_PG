@@ -1,0 +1,109 @@
+from firedrake import *
+from firedrake.petsc import PETSc
+from firedrake.output import VTKFile
+import sys
+
+#Square domain
+N = 10
+H = 4
+mesh = RectangleMesh(N, N, H, H, diagonal='crossed')
+
+#Mesh size
+h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
+hmax = h_func.dat.data.max()
+
+#FEM spaces
+V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
+W = FunctionSpace(mesh, 'N1curl', 1)
+Z = V * W
+PETSc.Sys.Print('Nb dof: %i' % Z.dim())
+
+#Bilinear form
+sol = Function(Z, name='solution')
+y,psi = sol.split()
+v,phi = TestFunctions(Z)
+a = inner(grad(grad(u)), grad(grad(v))) * dx
+
+#Penalty term for gradients
+h = CellDiameter(mesh)
+pen = 1100
+a += pen / avg(h) * inner(jump(grad(y)), jump(grad(v))) * dS
+
+#Symmetry and penalty terms for nonconformity
+n = FacetNormal(mesh)
+a += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(v))) * dS
+a += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(y))) * dS #symmetry term
+
+#Volume load
+f = Constant((0, 0, 2.5e-2))
+L = inner(f, v) * dx
+
+#Dirichlet boundary conditions
+x = SpatialCoordinate(mesh)
+g = as_vector((x[0], x[1], 0))
+bcs = [DirichletBC(V, g, 1), DirichletBC(V, g, 3)]
+
+#Imposing weakly the normal gradient
+Phi = Constant(((1, 0), (0, 1), (0, 0)))
+L += pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(2) + ds(4))
+a += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(2) + ds(4))
+
+#Adding a symmetric Nitsche penalty since space does not verify the BC
+a += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(2) + ds(4))
+a += -inner(dot(grad(grad(v)), n), grad(u)) * (ds(2) + ds(4)) #symmetry term
+L += -inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
+
+#Coding the rhs for the LVPP
+psi_prev = Function(W)
+a += inner(psi, grad(v)) / tau * dx
+L += inner(psi_prev, grad(v)) / tau * dx
+
+def mat_exp(X, k):
+    #Initial
+    fact = 1
+    res = Identity(3)
+    aux = Identity(3)
+    for i in range(k):
+        aux = dot(X, aux)
+        fact = fact * i
+        res += aux / fact
+    return res #Check the results
+
+#Coding the second line of the system
+a += inner(grad(y), phi) * dx
+A = dot(grad(y).T, psi)
+Exp = exp()
+a += - inner(dot(Exp, U), phi) * dx
+
+#Solver parameters
+params = {'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps'}
+
+#Iterative solve
+tau = hmax #time step
+error = 1e3
+eps = 1e-4
+y_prev = Function(V)
+while error > eps:   
+    #Solving
+    solve(a - L == 0, sol, bcs=bcs, solver_parameters=params)
+
+    #Computing error (H^2_h norm?)
+    error = norm(sol.sub(0) - y_prev, 'h20')
+    y_prev.assign(sol.sub(0))
+
+#Splitting results
+y,psi = sol.split()
+
+#Computing isometry defect
+defect = dot(grad(y).T, grad(y)) - Identity(2)
+D = norm(defect, 'l1')
+PETSc.Sys.Print('Iso defect: %.3e' % D)
+
+#Computing total energy
+en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
+E = assemble(en)
+PETSc.Sys.Print('Total energy: %.3e' % E)
+
+#Writing solution
+file = VTKFile('sol.pvd')
+file.write(y)
