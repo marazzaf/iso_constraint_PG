@@ -4,6 +4,9 @@ from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
 
+#For performance
+parameters["form_compiler"]["quadrature_degree"] = 4
+
 #Square domain
 N = 10
 H = 4
@@ -21,76 +24,83 @@ PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
 #Bilinear form
 sol = Function(Z, name='solution')
-y,psi = sol.sub(0),sol.sub(1)
+y,psi = split(sol)
 v,phi = TestFunctions(Z)
-a = inner(grad(grad(y)), grad(grad(v))) * dx
+F = inner(grad(grad(y)), grad(grad(v))) * dx
 
 #Penalty term for gradients
 h = CellDiameter(mesh)
 pen = 1100
-a += pen / avg(h) * inner(jump(grad(y)), jump(grad(v))) * dS
+F += pen / avg(h) * inner(jump(grad(y)), jump(grad(v))) * dS
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
-a += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(v))) * dS
-a += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(y))) * dS #symmetry term
+F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(v))) * dS
+F += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(y))) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))
-L = inner(f, v) * dx
+F += -inner(f, v) * dx
 
 #Dirichlet boundary conditions
 x = SpatialCoordinate(mesh)
 g = as_vector((x[0], x[1], 0))
-bcs = [DirichletBC(V, g, 1), DirichletBC(V, g, 3)]
+bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
-L += pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(2) + ds(4))
-a += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(2) + ds(4))
+F += -pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(2) + ds(4))
+F += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(2) + ds(4))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
-a += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(2) + ds(4))
-a += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(2) + ds(4)) #symmetry term
-L += -inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
+F += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(2) + ds(4))
+F += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(2) + ds(4)) #symmetry term
+F += inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
 
 #Coding the rhs for the LVPP
 tau = hmax #time step
 psi_prev = Function(W)
-a += inner(psi, grad(v)) / tau * dx
-L += inner(psi_prev, grad(v)) / tau * dx
+F += inner(psi, grad(v)) / tau * dx
+F += -inner(psi_prev, grad(v)) / tau * dx
 
 def mat_exp(X, k):
     #Initial
-    #fact = 1
     res = Identity(3)
     aux = Identity(3)
     for i in range(k):
         aux = dot(X, aux)
-        #fact = fact * (i+1)
-        #print(i,fact)
-        #res += aux / fact
         res += aux / factorial(i+1)
-    return res #Check the results
+    return res
 
-mat = Identity(3)
-
-test = mat_exp(mat, 25)
-VV = TensorFunctionSpace(mesh, "DG", 0, shape=(3,3))
-func = Function(VV)
-func.interpolate(test)
-print(func.at((.5,.5)))
-print(exp(1))
-sys.exit()
+##Test
+#mat = Identity(3)
+#test = mat_exp(mat, 25)
+#VV = TensorFunctionSpace(mesh, "DG", 0, shape=(3,3))
+#func = Function(VV)
+#func.interpolate(test)
+#print(func.at((.5,.5)))
+#print(exp(1))
+#sys.exit()
 
 #Coding the second line of the system
-a += inner(grad(y), phi) * dx
+F += inner(grad(y), phi) * dx
 A = dot(grad(y).T, psi)
-Exp = exp()
-a += - inner(dot(Exp, U), phi) * dx
+Exp = mat_exp(-dot(dot(grad(y), A), grad(y).T) + dot(psi, grad(y).T) - dot(grad(y), psi.T), 10)
+F += -inner(dot(Exp, grad(y)), phi) * dx
+
+#Nonlinear problem
+problem = NonlinearVariationalProblem(F, sol)
 
 #Solver parameters
-params = {'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps'}
+#'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps',
+solver = NonlinearVariationalSolver(problem, solver_parameters={
+    "snes_monitor": None,
+    "snes_type": "newtonls",
+    "ksp_type": "preonly",
+    "pc_type": "lu",
+    'pc_factor_mat_solver_type': 'mumps',
+    'ksp_monitor': None
+})
 
 #Iterative solve
 error = 1e3
@@ -98,11 +108,13 @@ eps = 1e-4
 y_prev = Function(V)
 while error > eps:   
     #Solving
-    solve(a - L == 0, sol, bcs=bcs, solver_parameters=params)
+    solver.solve()
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'h20')
+    PETSc.Sys.Print('Error: %.3e' % error)
     y_prev.assign(sol.sub(0))
+    psi_prev.assign(sol.sub(1))
 
 #Splitting results
 y,psi = sol.sub(0),sol.sub(1)
