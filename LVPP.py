@@ -2,6 +2,7 @@ from firedrake import *
 from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
+from scipy.special import factorial
 
 #Square domain
 N = 10
@@ -14,15 +15,15 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
-W = FunctionSpace(mesh, 'N1curl', 1)
+W = VectorFunctionSpace(mesh, 'N1curl', 1, dim=3)
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
 #Bilinear form
 sol = Function(Z, name='solution')
-y,psi = sol.split()
+y,psi = sol.sub(0),sol.sub(1)
 v,phi = TestFunctions(Z)
-a = inner(grad(grad(u)), grad(grad(v))) * dx
+a = inner(grad(grad(y)), grad(grad(v))) * dx
 
 #Penalty term for gradients
 h = CellDiameter(mesh)
@@ -50,24 +51,37 @@ a += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(2) + ds(4))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
 a += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(2) + ds(4))
-a += -inner(dot(grad(grad(v)), n), grad(u)) * (ds(2) + ds(4)) #symmetry term
+a += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(2) + ds(4)) #symmetry term
 L += -inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
 
 #Coding the rhs for the LVPP
+tau = hmax #time step
 psi_prev = Function(W)
 a += inner(psi, grad(v)) / tau * dx
 L += inner(psi_prev, grad(v)) / tau * dx
 
 def mat_exp(X, k):
     #Initial
-    fact = 1
+    #fact = 1
     res = Identity(3)
     aux = Identity(3)
     for i in range(k):
         aux = dot(X, aux)
-        fact = fact * i
-        res += aux / fact
+        #fact = fact * (i+1)
+        #print(i,fact)
+        #res += aux / fact
+        res += aux / factorial(i+1)
     return res #Check the results
+
+mat = Identity(3)
+
+test = mat_exp(mat, 25)
+VV = TensorFunctionSpace(mesh, "DG", 0, shape=(3,3))
+func = Function(VV)
+func.interpolate(test)
+print(func.at((.5,.5)))
+print(exp(1))
+sys.exit()
 
 #Coding the second line of the system
 a += inner(grad(y), phi) * dx
@@ -79,7 +93,6 @@ a += - inner(dot(Exp, U), phi) * dx
 params = {'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps'}
 
 #Iterative solve
-tau = hmax #time step
 error = 1e3
 eps = 1e-4
 y_prev = Function(V)
@@ -92,7 +105,7 @@ while error > eps:
     y_prev.assign(sol.sub(0))
 
 #Splitting results
-y,psi = sol.split()
+y,psi = sol.sub(0),sol.sub(1)
 
 #Computing isometry defect
 defect = dot(grad(y).T, grad(y)) - Identity(2)
