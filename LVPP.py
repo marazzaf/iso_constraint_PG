@@ -18,7 +18,7 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
-W = VectorFunctionSpace(mesh, 'N1curl', 1, dim=3)
+W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
