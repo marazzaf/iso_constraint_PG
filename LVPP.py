@@ -5,7 +5,8 @@ import sys
 from scipy.special import factorial
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 4
+parameters["form_compiler"]["quadrature_degree"] = 5
+k_exp = 10
 
 #Loading mesh and initial guess for the deformation
 with CheckpointFile("deformation.h5", 'r') as afile:
@@ -73,6 +74,10 @@ def mat_exp(X, k):
         res += aux / factorial(i+1)
     return res
 
+def projection(U, W):
+    aux = dot(U.T, W)
+    return W - dot(U, sym(aux))
+
 ##Test
 #mat = Identity(3)
 #test = mat_exp(mat, 25)
@@ -85,15 +90,36 @@ def mat_exp(X, k):
 
 #Coding the second line of the system
 F += inner(grad(y), phi) * dx
-A = dot(grad(y).T, psi)
-Exp = mat_exp(-dot(dot(grad(y), A), grad(y).T) + dot(psi, grad(y).T) - dot(grad(y), psi.T), 10)
-F += -inner(dot(Exp, grad(y)), phi) * dx
+
+##Old version
+#A = dot(grad(y).T, psi)
+#Exp = mat_exp(-dot(dot(grad(y), A), grad(y).T) + dot(psi, grad(y).T) - dot(grad(y), psi.T), k_exp)
+#F += -inner(dot(Exp, grad(y)), phi) * dx
+
+##Test with exp at the origin
+#proj = projection(grad(y0), psi)
+#A = dot(grad(y0).T, proj)
+#Exp = mat_exp(-dot(dot(grad(y0), A), grad(y0).T) + dot(proj, grad(y0).T) - dot(grad(y0), proj.T), k_exp)
+#F += -inner(dot(Exp, grad(y0)), phi) * dx
+
+#Test with exp of the projection
+y_prev = Function(V)
+y_prev.assign(sol.sub(0))
+proj = projection(grad(y_prev), psi)
+A = dot(grad(y_prev).T, proj)
+Exp = mat_exp(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T), k_exp)
+F += -inner(dot(Exp, grad(y_prev)), phi) * dx
 
 #Nonlinear problem
 problem = NonlinearVariationalProblem(F, sol)
 
+##Nullspace
+#v_basis = VectorSpaceBasis(constant=True)
+#nullspace = MixedVectorSpaceBasis(Z, [Z.sub(0), v_basis])
+
 #Solver parameters
 #'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps',
+#nullspace=nullspace
 solver = NonlinearVariationalSolver(problem, solver_parameters={
     "snes_monitor": None,
     "snes_type": "newtonls",
@@ -103,17 +129,23 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     #'ksp_monitor': None
 })
 
+
+
 #Iterative solve
 error = 1e3
 eps = 1e-4
-y_prev = Function(V)
-while error > eps:   
+i = 0
+while error > eps:
+    #One more iteration
+    i += 1
+    PETSc.Sys.Print('Iteration: %i' % i)
+    
     #Solving
     solver.solve()
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'h20')
-    PETSc.Sys.Print('Error: %.3e' % error)
+    PETSc.Sys.Print('  Error: %.3e' % error)
     y_prev.assign(sol.sub(0))
     psi_prev.assign(sol.sub(1))
 
