@@ -38,13 +38,13 @@ bcs = [DirichletBC(V, g, 1), DirichletBC(V, g, 3)]
 
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
-L += pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(2) + ds(4))
-a += pen / h * inner(dot(grad(u), n), dot(grad(v),n)) * (ds(2) + ds(4))
+L += pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(1) + ds(3))
+a += pen / h * inner(dot(grad(u), n), dot(grad(v),n)) * (ds(1) + ds(3))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
-a += -inner(dot(grad(grad(u)), n), grad(v)) * (ds(2) + ds(4))
-a += -inner(dot(grad(grad(v)), n), grad(u)) * (ds(2) + ds(4)) #symmetry term
-L += -inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
+a += -inner(dot(grad(grad(u)), n), grad(v)) * (ds(1) + ds(3))
+a += -inner(dot(grad(grad(v)), n), grad(u)) * (ds(1) + ds(3)) #symmetry term
+L += -inner(dot(grad(grad(v)), n), Phi) * (ds(1) + ds(3))
 
 #Solving
 y = Function(V, name='deformation')

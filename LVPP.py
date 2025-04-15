@@ -6,7 +6,7 @@ from scipy.special import factorial
 
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 5
-k_exp = 10
+k_exp = 10 #Seem good enough
 
 #Loading mesh and initial guess for the deformation
 with CheckpointFile("deformation.h5", 'r') as afile:
@@ -51,13 +51,13 @@ bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
-F += -pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(2) + ds(4))
-F += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(2) + ds(4))
+F += -pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(1) + ds(3))
+F += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(1) + ds(3))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
-F += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(2) + ds(4))
-F += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(2) + ds(4)) #symmetry term
-F += inner(dot(grad(grad(v)), n), Phi) * (ds(2) + ds(4))
+F += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(1) + ds(3))
+F += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
+F += inner(dot(grad(grad(v)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
 tau = hmax #time step
@@ -66,7 +66,6 @@ F += inner(div(psi), v) / tau * dx
 F += -inner(div(psi_prev), v) / tau * dx
 
 def mat_exp(X, k):
-    #Initial
     res = Identity(3)
     aux = Identity(3)
     for i in range(k):
@@ -80,7 +79,7 @@ def projection(U, W):
 
 ##Test
 #mat = Identity(3)
-#test = mat_exp(mat, 25)
+#test = mat_exp(mat, k_exp)
 #VV = TensorFunctionSpace(mesh, "DG", 0, shape=(3,3))
 #func = Function(VV)
 #func.interpolate(test)
@@ -104,11 +103,11 @@ F += inner(grad(y), phi) * dx
 
 #Test with exp of the projection
 y_prev = Function(V)
-y_prev.assign(sol.sub(0))
-proj = projection(grad(y_prev), psi)
-A = dot(grad(y_prev).T, proj)
-Exp = mat_exp(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T), k_exp)
-F += -inner(dot(Exp, grad(y_prev)), phi) * dx
+y_prev.assign(y0)
+#proj = projection(grad(y_prev), psi)
+#A = dot(grad(y_prev).T, proj)
+#Exp = mat_exp(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T), k_exp)
+#F += -inner(dot(Exp, grad(y_prev)), phi) * dx
 
 #Nonlinear problem
 problem = NonlinearVariationalProblem(F, sol)
