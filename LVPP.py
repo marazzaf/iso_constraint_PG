@@ -8,10 +8,15 @@ from scipy.special import factorial
 parameters["form_compiler"]["quadrature_degree"] = 5
 k_exp = 10 #Seem good enough
 
-#Loading mesh and initial guess for the deformation
-with CheckpointFile("deformation.h5", 'r') as afile:
-    mesh = afile.load_mesh("mesh")
-    y0 = afile.load_function(mesh, "deformation")
+##Loading mesh and initial guess for the deformation
+#with CheckpointFile("deformation.h5", 'r') as afile:
+#    mesh = afile.load_mesh("mesh")
+#    y0 = afile.load_function(mesh, "deformation")
+
+#Square domain
+N = 50
+H = 4
+mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
 #Mesh size
 h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
@@ -23,9 +28,15 @@ W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
-#Bilinear form
+#Initial guess
+x = SpatialCoordinate(mesh)
+y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
+
+#Solution
 sol = Function(Z, name='solution')
-sol.sub(0).assign(y0) #Put initial guess in the function
+sol.sub(0).interpolate(y0) #Put initial guess in the function
+
+#Bilinear form
 y,psi = split(sol)
 v,phi = TestFunctions(Z)
 F = inner(grad(grad(y)), grad(grad(v))) * dx
@@ -45,7 +56,6 @@ f = Constant((0, 0, 2.5e-2))
 F += -inner(f, v) * dx
 
 #Dirichlet boundary conditions
-x = SpatialCoordinate(mesh)
 g = as_vector((x[0], x[1], 0))
 bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
@@ -95,15 +105,15 @@ F += inner(grad(y), phi) * dx
 #Exp = mat_exp(-dot(dot(grad(y), A), grad(y).T) + dot(psi, grad(y).T) - dot(grad(y), psi.T), k_exp)
 #F += -inner(dot(Exp, grad(y)), phi) * dx
 
-##Test with exp at the origin
-#proj = projection(grad(y0), psi)
-#A = dot(grad(y0).T, proj)
-#Exp = mat_exp(-dot(dot(grad(y0), A), grad(y0).T) + dot(proj, grad(y0).T) - dot(grad(y0), proj.T), k_exp)
-#F += -inner(dot(Exp, grad(y0)), phi) * dx
+#Test with exp at the origin
+proj = projection(grad(y0), psi)
+A = dot(grad(y0).T, proj)
+Exp = mat_exp(-dot(dot(grad(y0), A), grad(y0).T) + dot(proj, grad(y0).T) - dot(grad(y0), proj.T), k_exp)
+F += -inner(dot(Exp, grad(y0)), phi) * dx
 
-#Test with exp of the projection
+##Test with exp of the projection
 y_prev = Function(V)
-y_prev.assign(y0)
+y_prev.interpolate(y0)
 #proj = projection(grad(y_prev), psi)
 #A = dot(grad(y_prev).T, proj)
 #Exp = mat_exp(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T), k_exp)
