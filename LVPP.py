@@ -3,10 +3,10 @@ from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
+from expm import expm
 
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 5
-k_exp = 10 #Seem good enough
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -75,27 +75,9 @@ psi_prev = Function(W)
 F += inner(div(psi), v) / tau * dx
 F += -inner(div(psi_prev), v) / tau * dx
 
-def mat_exp(X, k):
-    res = Identity(3)
-    aux = Identity(3)
-    for i in range(k):
-        aux = dot(X, aux)
-        res += aux / factorial(i+1)
-    return res
-
 def projection(U, W):
     aux = dot(U.T, W)
     return W - dot(U, sym(aux))
-
-##Test
-#mat = Identity(3)
-#test = mat_exp(mat, k_exp)
-#VV = TensorFunctionSpace(mesh, "DG", 0, shape=(3,3))
-#func = Function(VV)
-#func.interpolate(test)
-#print(func.at((.5,.5)))
-#print(exp(1))
-#sys.exit()
 
 #Coding the second line of the system
 F += inner(grad(y), phi) * dx
@@ -108,7 +90,7 @@ F += inner(grad(y), phi) * dx
 #Test with exp at the origin
 proj = projection(grad(y0), psi)
 A = dot(grad(y0).T, proj)
-Exp = mat_exp(-dot(dot(grad(y0), A), grad(y0).T) + dot(proj, grad(y0).T) - dot(grad(y0), proj.T), k_exp)
+Exp = expm(-dot(dot(grad(y0), A), grad(y0).T) + dot(proj, grad(y0).T) - dot(grad(y0), proj.T))
 F += -inner(dot(Exp, grad(y0)), phi) * dx
 
 ##Test with exp of the projection
