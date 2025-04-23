@@ -23,7 +23,7 @@ h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
 
 #FEM spaces
-V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
+V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
 #W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
 W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
 Z = V * W
