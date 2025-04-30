@@ -25,8 +25,9 @@ hmax = h_func.dat.data.max()
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
 #W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
-W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
-Z = V * W
+W = TensorFunctionSpace(mesh, 'DG', 1, shape=(3,2))
+X = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
+Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
 #Initial guess
