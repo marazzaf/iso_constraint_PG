@@ -23,9 +23,9 @@ h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
 
 #FEM spaces
-V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
+V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
 #W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
-W = TensorFunctionSpace(mesh, 'DG', 1, shape=(3,2))
+W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
 X = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
 Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
@@ -37,6 +37,11 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 #Solution
 sol = Function(Z, name='solution')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
+
+def g(U,D,Dt): #metric
+    aux = Identity(3) - .5 * dot(U, U.T)
+    aux = dot(aux, Dt)
+    return tr(dot(D.T, aux))
 
 #Bilinear form
 y,lmbda = split(sol)
