@@ -40,12 +40,6 @@ y.interpolate(y0) #Put initial guess in the function
 dire = Function(Z, name='direction')
 lmbda = dire.sub(0)
 
-#Stiefled manifold cannonical metric
-def g(U,D,Dt):
-    aux = Identity(3) - .5 * dot(U, U.T)
-    aux = dot(aux, Dt)
-    return tr(dot(D.T, aux))
-
 #Bilinear form to compute the deformation
 u = TrialFunction(V)
 v = TestFunction(V)
@@ -57,8 +51,8 @@ pen = 1100
 a += pen / avg(h) * inner(jump(grad(u)), jump(grad(v))) * dS
 
 #Dirichlet boundary conditions
-g = as_vector((x[0], x[1], 0))
-bcs = [DirichletBC(V, g, 1), DirichletBC(V, g, 3)]
+yD = as_vector((x[0], x[1], 0))
+bcs = [DirichletBC(V, yD, 1), DirichletBC(V, yD, 3)]
 
 #Linear form to compute the deformation
 A = dot(grad(y).T, lmbda)
@@ -75,12 +69,18 @@ a1 -= inner(dot(grad(grad(u)), n), grad(v)) * (ds(1) + ds(3))
 a1 -= inner(dot(grad(grad(v)), n), grad(u)) * (ds(1) + ds(3)) #symmetry term
 L1 -= inner(dot(grad(grad(v)), n), Phi) * (ds(1) + ds(3))
 
-##UPDATE AFTER THIS
+
+#Stiefled manifold cannonical metric
+def g(U,D,Dt):
+    aux = Identity(3) - .5 * dot(U, U.T)
+    aux = dot(aux, Dt)
+    return tr(dot(D.T, aux))
 
 #Bilinear form to compute the descent direction
-y,lmbda = split(sol)
-v,phi = TestFunctions(Z)
-a2 = inner(grad(grad(y)), grad(grad(v))) * dx
+phi,sigma = TrialFunctions(sol)
+psi,mu = TestFunctions(Z)
+tau = hmax #time step
+a2 = 
 
 
 
@@ -96,7 +96,7 @@ L1 = inner(f, v) * dx
 
 
 #Coding the rhs for the LVPP
-tau = hmax #time step
+
 F += -inner(lmbda, grad(v)) / tau * dx
 
 

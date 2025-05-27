@@ -24,10 +24,8 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
-#W = VectorFunctionSpace(mesh, 'RT', 1, dim=3)
 W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
-X = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
-Z = V * W * X
+Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
 #Initial guess
@@ -38,33 +36,30 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 sol = Function(Z, name='solution')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
 
-def g(U,D,Dt): #metric
-    aux = Identity(3) - .5 * dot(U, U.T)
-    aux = dot(aux, Dt)
-    return tr(dot(D.T, aux))
-
 #Bilinear form
 y,lmbda = split(sol)
-v,phi = TestFunctions(Z)
-F = inner(grad(grad(y)), grad(grad(v))) * dx
+w,v = TestFunctions(Z)
+F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for gradients
 h = CellDiameter(mesh)
 pen = 1100
-F += pen / avg(h) * inner(jump(grad(y)), jump(grad(v))) * dS
+F += pen / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
-F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(v))) * dS
-F += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(y))) * dS #symmetry term
+F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(w))) * dS
+F += -inner(dot(avg(grad(grad(w))), n('+')), jump(grad(y))) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))
-F += -inner(f, v) * dx
+F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
 g = as_vector((x[0], x[1], 0))
 bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
+
+#CONTINUE UPDATING HERE!
 
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
