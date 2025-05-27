@@ -24,7 +24,7 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
+W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
@@ -59,39 +59,37 @@ F += -inner(f, w) * dx
 g = as_vector((x[0], x[1], 0))
 bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
-#CONTINUE UPDATING HERE!
-
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
-F += -pen / h * inner(dot(grad(v), n), dot(Phi,n)) * (ds(1) + ds(3))
-F += pen / h * inner(dot(grad(y), n), dot(grad(v),n)) * (ds(1) + ds(3))
+F += -pen / h * inner(dot(grad(w), n), dot(Phi,n)) * (ds(1) + ds(3))
+F += pen / h * inner(dot(grad(y), n), dot(grad(w),n)) * (ds(1) + ds(3))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
-F += -inner(dot(grad(grad(y)), n), grad(v)) * (ds(1) + ds(3))
-F += -inner(dot(grad(grad(v)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
-F += inner(dot(grad(grad(v)), n), Phi) * (ds(1) + ds(3))
+F += -inner(dot(grad(grad(y)), n), grad(w)) * (ds(1) + ds(3))
+F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
+F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
-tau = hmax #time step
-F += -inner(lmbda, grad(v)) / tau * dx
+F += -inner(lmbda, grad(w)) * dx
 
 def projection(U, W):
     aux = dot(U.T, W)
     return W - dot(U, sym(aux))
 
 #Coding the second line of the system
-F += inner(grad(y), phi) * dx
+F += inner(grad(y), v) * dx
+tau = hmax #time step
 
 ##Test with exp of the projection
 y_prev = Function(V)
 y_prev.interpolate(y0)
-proj = projection(grad(y_prev), -tau*lmbda)
+proj = tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
 Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
-F += -inner(dot(Exp, grad(y_prev)), phi) * dx
+F += -inner(dot(Exp, grad(y_prev)), v) * dx
 
 #Nonlinear problem
-problem = NonlinearVariationalProblem(F, sol)
+problem = NonlinearVariationalProblem(F, sol, bcs=bcs)
 
 ##Nullspace
 #v_basis = VectorSpaceBasis(constant=True)
@@ -103,9 +101,9 @@ problem = NonlinearVariationalProblem(F, sol)
 solver = NonlinearVariationalSolver(problem, solver_parameters={
     "snes_monitor": None,
     "snes_type": "newtonls",
-    "ksp_type": "preonly",
-    "pc_type": "lu",
-    'pc_factor_mat_solver_type': 'mumps',
+#    "ksp_type": "preonly",
+#    "pc_type": "lu",
+#    'pc_factor_mat_solver_type': 'mumps',
     'ksp_monitor': None
 })
 
