@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 5
+parameters["form_compiler"]["quadrature_degree"] = 10
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -14,7 +14,7 @@ parameters["form_compiler"]["quadrature_degree"] = 5
 #    y0 = afile.load_function(mesh, "deformation")
 
 #Square domain
-N = 50
+N = 75
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -24,7 +24,7 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
+W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
@@ -83,7 +83,7 @@ tau = hmax #time step
 ##Test with exp of the projection
 y_prev = Function(V)
 y_prev.interpolate(y0)
-proj = tau * projection(grad(y_prev), lmbda)
+proj = -tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
 Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
 F += -inner(dot(Exp, grad(y_prev)), v) * dx
@@ -104,7 +104,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
 #    "ksp_type": "preonly",
 #    "pc_type": "lu",
 #    'pc_factor_mat_solver_type': 'mumps',
-    'ksp_monitor': None
+#    'ksp_monitor': None
 })
 
 
