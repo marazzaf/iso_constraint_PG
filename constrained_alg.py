@@ -25,7 +25,7 @@ hmax = h_func.dat.data.max()
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
 W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
-X = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Lagrange multiplier 
+X = TensorFunctionSpace(mesh, 'DG', 0) #Lagrange multiplier 
 Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
@@ -38,8 +38,8 @@ sol = Function(Z, name='solution')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
 
 #Bilinear form
-y,lmbda = split(sol)
-w,v = TestFunctions(Z)
+y,lmbda,mu = split(sol)
+w,v,zeta = TestFunctions(Z)
 F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for gradients
@@ -77,4 +77,4 @@ def g(U,D,Dt):
     return tr(dot(D.T, aux))
 
 #Coding the rhs for the LVPP
-F += -inner(lmbda, grad(w)) * dx
+F += g(grad(y_prev), lmbda, grad(w)) * dx

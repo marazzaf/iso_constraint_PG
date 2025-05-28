@@ -14,7 +14,7 @@ parameters["form_compiler"]["quadrature_degree"] = 10
 #    y0 = afile.load_function(mesh, "deformation")
 
 #Square domain
-N = 75
+N = 50
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -70,7 +70,7 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
-F += -inner(lmbda, grad(w)) * dx
+F += inner(lmbda, grad(w)) * dx
 
 def projection(U, W):
     aux = dot(U.T, W)
@@ -83,7 +83,7 @@ tau = hmax #time step
 ##Test with exp of the projection
 y_prev = Function(V)
 y_prev.interpolate(y0)
-proj = -tau * projection(grad(y_prev), lmbda)
+proj = tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
 Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
 F += -inner(dot(Exp, grad(y_prev)), v) * dx
