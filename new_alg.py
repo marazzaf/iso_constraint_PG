@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 10
+parameters["form_compiler"]["quadrature_degree"] = 30
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -50,8 +50,12 @@ F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
-F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(w))) * dS
-F += -inner(dot(avg(grad(grad(w))), n('+')), jump(grad(y))) * dS #symmetry term
+#F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(w))) * dS
+#F += -inner(dot(avg(grad(grad(w))), n('+')), jump(grad(y))) * dS #symmetry term
+F += -inner(avg(dot(grad(grad(y)), n)), jump(grad(w))) * dS
+F += -inner(avg(dot(grad(grad(w)), n)), jump(grad(y))) * dS #symmetry term
+F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
+F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))
@@ -129,7 +133,7 @@ while error > eps:
     solver.solve()
 
     #Computing error (H^2_h norm?)
-    error = norm(sol.sub(0) - y_prev, 'h20')
+    error = norm(sol.sub(0) - y_prev, 'l2')
     PETSc.Sys.Print('  Error: %.3e' % error)
     y_prev.assign(sol.sub(0))
 
