@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 30
+parameters["form_compiler"]["quadrature_degree"] = 10
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -58,7 +58,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2))
+f = Constant((0, 0, 2.5e-2)) #ref
+#f = Constant((0, 0, 1e-8))
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -96,8 +97,12 @@ y_prev = Function(V)
 y_prev.interpolate(y0)
 proj = tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
-Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
-F += -inner(dot(Exp, grad(y_prev)), v) * dx
+alpha = 0 #-.5 #Euclidean # 0 #canonical
+#Exp = expm(dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #Euclidean
+Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #canonical
+Exp = dot(Exp, grad(y_prev))
+#Exp = dot(Exp, expm(alpha/(alpha+1) * A))
+F += -inner(Exp, v) * dx
 
 #Nonlinear problem
 problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
@@ -110,13 +115,19 @@ problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
 #'ksp_type': 'preonly', "pc_type": "lu", 'pc_factor_mat_solver_type': 'mumps',
 #nullspace=nullspace
 solver = NonlinearVariationalSolver(problem, solver_parameters={
+    'ksp_rtol': 1e-8,
     "snes_monitor": None,
     "snes_type": "newtonls",
-#    "ksp_type": "preonly",
-#    "pc_type": "lu",
-#    'pc_factor_mat_solver_type': 'mumps',
-#    'ksp_monitor': None
-})
+    #"snes_linesearch_type": "l2",
+    #'snes_view': None,
+    'snes_max_it': 5,
+    #"ksp_type": "preonly",
+    #"pc_type": "lu",
+    #'pc_factor_mat_solver_type': 'mumps',
+    'ksp_monitor': None,
+    'snes_monitor_true_residual': None,
+    'snes_converged_reason': None,
+    "mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
 
 
 
@@ -124,32 +135,37 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
 error = 1e3
 eps = 1e-4
 i = 0
-while error > eps:
+i_max = 8
+while error > eps and i < i_max:
     #One more iteration
     i += 1
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    solver.solve()
+    try:
+        solver.solve()
+    except ConvergenceError:
+        #break
+        pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')
     PETSc.Sys.Print('  Error: %.3e' % error)
     y_prev.assign(sol.sub(0))
 
-#Splitting results
-y,lmbda = sol.sub(0),sol.sub(1)
+    #Getting results
+    y = sol.sub(0)
 
-#Computing isometry defect
-defect = dot(grad(y).T, grad(y)) - Identity(2)
-D = norm(defect, 'l1')
-PETSc.Sys.Print('Iso defect: %.3e' % D)
+    #Computing isometry defect
+    defect = dot(grad(y).T, grad(y)) - Identity(2)
+    D = norm(defect, 'l1')
+    PETSc.Sys.Print('Iso defect: %.3e' % D)
 
-#Computing total energy
-en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
-E = assemble(en)
-PETSc.Sys.Print('Total energy: %.3e' % E)
+    #Computing total energy
+    en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
+    E = assemble(en)
+    PETSc.Sys.Print('Total energy: %.3e' % E)
 
-#Writing solution
-file = VTKFile('sol.pvd')
-file.write(y)
+    #Writing solution
+    file = VTKFile('sol.pvd')
+    file.write(y)
