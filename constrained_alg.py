@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 5
+parameters["form_compiler"]["quadrature_degree"] = 10
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -23,7 +23,7 @@ h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
 
 #FEM spaces
-V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
+V = VectorFunctionSpace(mesh, 'CG', 3, dim=3)
 W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
 X = TensorFunctionSpace(mesh, 'DG', 0) #Lagrange multiplier 
 Z = V * W * X
@@ -36,6 +36,8 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 #Solutions
 sol = Function(Z, name='solution')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
+y_prev = Function(V) #Stores previous deformation
+y_prev.interpolate(y0)
 
 #Bilinear form
 y,lmbda,mu = split(sol)
@@ -70,11 +72,70 @@ F += -inner(dot(grad(grad(y)), n), grad(w)) * (ds(1) + ds(3))
 F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
-#Stiefled manifold cannonical metric
+#Stiefled manifold canonical metric
 def g(U,D,Dt):
     aux = Identity(3) - .5 * dot(U, U.T)
     aux = dot(aux, Dt)
     return tr(dot(D.T, aux))
 
-#Coding the rhs for the LVPP
-F += g(grad(y_prev), lmbda, grad(w)) * dx
+#Adding the term for the tangent direction
+tau = hmax #time step
+tau = 1e-5
+F += g(grad(y_prev), lmbda, grad(w)) / tau * dx
+
+#Adding the terms for the Lagrange multiplier
+F += inner(mu, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
+F += inner(zeta, dot(lmbda.T, grad(y_prev)) + dot(grad(y_prev).T, lmbda)) * dx
+
+#Last line of the equation with the exponential of the Stiefel manifold
+A = dot(grad(y_prev).T, lmbda)
+Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
+F += -inner(dot(Exp, grad(y_prev)), v) * dx
+
+#Nonlinear problem
+problem = NonlinearVariationalProblem(F, sol, bcs=bcs)
+
+#Solver parameters
+solver = NonlinearVariationalSolver(problem, solver_parameters={
+    "snes_monitor": None,
+    "snes_type": "newtonls",
+    "ksp_type": "preonly",
+    "pc_type": "lu",
+    'pc_factor_mat_solver_type': 'mumps',
+    'ksp_monitor': None
+})
+
+
+#Iterative solve
+error = 1e3
+eps = 1e-4
+i = 0
+while error > eps:
+    #One more iteration
+    i += 1
+    PETSc.Sys.Print('Iteration: %i' % i)
+    
+    #Solving
+    solver.solve()
+
+    #Computing error (H^2_h norm?)
+    error = norm(sol.sub(0) - y_prev, 'h20')
+    PETSc.Sys.Print('  Error: %.3e' % error)
+    y_prev.assign(sol.sub(0))
+
+#Splitting results
+y = sol.sub(0)
+
+#Computing isometry defect
+defect = dot(grad(y).T, grad(y)) - Identity(2)
+D = norm(defect, 'l1')
+PETSc.Sys.Print('Iso defect: %.3e' % D)
+
+#Computing total energy
+en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
+E = assemble(en)
+PETSc.Sys.Print('Total energy: %.3e' % E)
+
+#Writing solution
+file = VTKFile('sol.pvd')
+file.write(y)

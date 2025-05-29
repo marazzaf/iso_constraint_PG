@@ -23,7 +23,7 @@ h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
 
 #FEM spaces
-V = VectorFunctionSpace(mesh, 'CG', 2, dim=3)
+V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
 W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
@@ -43,8 +43,10 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for gradients
 h = CellDiameter(mesh)
-pen = 1100
-F += pen / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
+pen_1 = 1100
+pen_0 = 5e3
+F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
+F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
@@ -59,10 +61,15 @@ F += -inner(f, w) * dx
 g = as_vector((x[0], x[1], 0))
 bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
+
+#Imposing weakly the Dirichlet BC
+F -= pen_0 / h**3 * inner(g, w) * (ds(1) + ds(3))
+F += pen_0 / h**3 * inner(y, w) * (ds(1) + ds(3))
+
 #Imposing weakly the normal gradient
 Phi = Constant(((1, 0), (0, 1), (0, 0)))
-F += -pen / h * inner(dot(grad(w), n), dot(Phi,n)) * (ds(1) + ds(3))
-F += pen / h * inner(dot(grad(y), n), dot(grad(w),n)) * (ds(1) + ds(3))
+F += -pen_1 / h * inner(dot(grad(w), n), dot(Phi,n)) * (ds(1) + ds(3))
+F += pen_1 / h * inner(dot(grad(y), n), dot(grad(w),n)) * (ds(1) + ds(3))
 
 #Adding a symmetric Nitsche penalty since space does not verify the BC
 F += -inner(dot(grad(grad(y)), n), grad(w)) * (ds(1) + ds(3))
@@ -89,7 +96,7 @@ Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - d
 F += -inner(dot(Exp, grad(y_prev)), v) * dx
 
 #Nonlinear problem
-problem = NonlinearVariationalProblem(F, sol, bcs=bcs)
+problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
 
 ##Nullspace
 #v_basis = VectorSpaceBasis(constant=True)
