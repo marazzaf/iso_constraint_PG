@@ -33,7 +33,7 @@ x = SpatialCoordinate(mesh)
 y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 
 #Solution
-sol = Function(Z, name='solution')
+sol = Function(Z, name='sol')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
 
 #Bilinear form
@@ -116,18 +116,18 @@ problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
 #nullspace=nullspace
 solver = NonlinearVariationalSolver(problem, solver_parameters={
     'ksp_rtol': 1e-8,
-    "snes_monitor": None,
+    #"snes_monitor": None,
     "snes_type": "newtonls",
     #"snes_linesearch_type": "l2",
     #'snes_view': None,
-    'snes_max_it': 5,
+    'snes_max_it': 10})
     #"ksp_type": "preonly",
     #"pc_type": "lu",
     #'pc_factor_mat_solver_type': 'mumps',
-    'ksp_monitor': None,
-    'snes_monitor_true_residual': None,
-    'snes_converged_reason': None,
-    "mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
+    #'ksp_monitor': None,
+    #'snes_monitor_true_residual': None,
+    #'snes_converged_reason': None,
+    #"mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
 
 
 
@@ -135,7 +135,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
 error = 1e3
 eps = 1e-4
 i = 0
-i_max = 8
+i_max = 10
 while error > eps and i < i_max:
     #One more iteration
     i += 1
@@ -159,13 +159,17 @@ while error > eps and i < i_max:
     #Computing isometry defect
     defect = dot(grad(y).T, grad(y)) - Identity(2)
     D = norm(defect, 'l1')
-    PETSc.Sys.Print('Iso defect: %.3e' % D)
+    PETSc.Sys.Print('  Iso defect: %.3e' % D)
 
     #Computing total energy
     en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
     E = assemble(en)
-    PETSc.Sys.Print('Total energy: %.3e' % E)
+    PETSc.Sys.Print('  Total energy: %.3e' % E)
 
     #Writing solution
-    file = VTKFile('sol.pvd')
+    file = VTKFile('sol_LVPP.pvd')
     file.write(y)
+
+    with CheckpointFile("sol_LVPP.h5", 'w') as afile:
+        afile.save_mesh(mesh)
+        afile.save_function(sol)

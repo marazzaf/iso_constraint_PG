@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 
 #Square domain
-N = 30
+N = 50
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -80,7 +80,7 @@ delta_sol = Function(Z)
 parameters = {'ksp_type': 'preonly', 'pc_type': 'lu', "pc_factor_mat_solver_type": "mumps"}#, 'ksp_monitor': None}
 
 #Loop for the gradient flow
-tol = 1e-7
+tol = 1e-4
 max_iter = 1000
 test = 1
 i = 1
@@ -90,6 +90,8 @@ while test > tol and i < max_iter:
     i += 1
 
     #Update
+    error = norm(delta_sol.sub(0), 'l2')
+    PETSc.Sys.Print('  Error: %.3e' % error)
     sol.sub(0).assign(sol.sub(0) + delta_sol.sub(0))
 
     #Getting results
@@ -108,3 +110,7 @@ while test > tol and i < max_iter:
     #Writing solution
     file = VTKFile('sol_gf.pvd')
     file.write(y)
+
+    with CheckpointFile("sol_gf.h5", 'w') as afile:
+        afile.save_mesh(mesh)
+        afile.save_function(sol)
