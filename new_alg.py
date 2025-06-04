@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 10
+parameters["form_compiler"]["quadrature_degree"] = 20
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -50,8 +50,6 @@ F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
-#F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(w))) * dS
-#F += -inner(dot(avg(grad(grad(w))), n('+')), jump(grad(y))) * dS #symmetry term
 F += -inner(avg(dot(grad(grad(y)), n)), jump(grad(w))) * dS
 F += -inner(avg(dot(grad(grad(w)), n)), jump(grad(y))) * dS #symmetry term
 F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
@@ -65,7 +63,6 @@ F += -inner(f, w) * dx
 #Dirichlet boundary conditions
 g = as_vector((x[0], x[1], 0))
 bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
-
 
 #Imposing weakly the Dirichlet BC
 F -= pen_0 / h**3 * inner(g, w) * (ds(1) + ds(3))
@@ -82,7 +79,16 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
-F += inner(lmbda, grad(w)) * dx
+tau = hmax #time step
+F += inner(lmbda, grad(w)) / tau * dx
+
+#Extra terms
+y_prev = Function(V)
+y_prev.interpolate(y0)
+#F += inner(y - y_prev, w) / tau * dx #For H^2 norm
+F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
+#F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
+F += inner(grad(grad(y-y_prev)), grad(grad(w))) / tau * dx #For H^2 norm
 
 def projection(U, W):
     aux = dot(U.T, W)
@@ -90,12 +96,9 @@ def projection(U, W):
 
 #Coding the second line of the system
 F += inner(grad(y), v) * dx
-tau = hmax #time step
 
 ##Test with exp of the projection
-y_prev = Function(V)
-y_prev.interpolate(y0)
-proj = tau * projection(grad(y_prev), lmbda)
+proj = projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
 alpha = 0 #-.5 #Euclidean # 0 #canonical
 #Exp = expm(dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #Euclidean
@@ -116,16 +119,17 @@ problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
 #nullspace=nullspace
 solver = NonlinearVariationalSolver(problem, solver_parameters={
     'ksp_rtol': 1e-8,
-    #"snes_monitor": None,
+    "snes_monitor": None,
     "snes_type": "newtonls",
     #"snes_linesearch_type": "l2",
     #'snes_view': None,
-    'snes_max_it': 10})
+    #'snes_rtol': 1e-5,
+    'snes_max_it': 10,
     #"ksp_type": "preonly",
     #"pc_type": "lu",
     #'pc_factor_mat_solver_type': 'mumps',
     #'ksp_monitor': None,
-    #'snes_monitor_true_residual': None,
+    'snes_monitor_true_residual': None})
     #'snes_converged_reason': None,
     #"mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
 
@@ -135,7 +139,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
 error = 1e3
 eps = 1e-4
 i = 0
-i_max = 10
+i_max = 50
 while error > eps and i < i_max:
     #One more iteration
     i += 1
@@ -164,7 +168,7 @@ while error > eps and i < i_max:
     #Computing total energy
     en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
     E = assemble(en)
-    PETSc.Sys.Print('  Total energy: %.3e' % E)
+    PETSc.Sys.Print('  Total energy: %.3e\n' % E)
 
     #Writing solution
     file = VTKFile('sol_LVPP.pvd')
