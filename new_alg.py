@@ -6,7 +6,7 @@ from scipy.special import factorial
 from expm import expm
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 20
+parameters["form_compiler"]["quadrature_degree"] = 40
 
 ##Loading mesh and initial guess for the deformation
 #with CheckpointFile("deformation.h5", 'r') as afile:
@@ -56,8 +56,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2)) #ref
-#f = Constant((0, 0, 1e-8))
+#f = Constant((0, 0, 2.5e-2)) #ref
+f = Constant((0, 0, 1e-4)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -90,6 +90,10 @@ F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
 #F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
 F += inner(grad(grad(y-y_prev)), grad(grad(w))) / tau * dx #For H^2 norm
 
+#Stabilization for lmbda
+eps = .1
+#F += eps * h**3 * inner(lmbda, v) * dx + eps * h**3 * inner(grad(lmbda), grad(v)) * dx
+
 def projection(U, W):
     aux = dot(U.T, W)
     return W - dot(U, sym(aux))
@@ -104,7 +108,7 @@ alpha = 0 #-.5 #Euclidean # 0 #canonical
 #Exp = expm(dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #Euclidean
 Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #canonical
 Exp = dot(Exp, grad(y_prev))
-#Exp = dot(Exp, expm(alpha/(alpha+1) * A))
+#Exp = dot(Exp, expm(alpha/(alpha+1) * A)) #gives an error. Why?
 F += -inner(Exp, v) * dx
 
 #Nonlinear problem
@@ -123,7 +127,8 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     "snes_type": "newtonls",
     #"snes_linesearch_type": "l2",
     #'snes_view': None,
-    #'snes_rtol': 1e-5,
+    'snes_rtol': 1e-5,
+    #'snes_atol': 1e-5,
     'snes_max_it': 10,
     #"ksp_type": "preonly",
     #"pc_type": "lu",
@@ -137,7 +142,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
 
 #Iterative solve
 error = 1e3
-eps = 1e-4
+eps = 1e-5
 i = 0
 i_max = 50
 while error > eps and i < i_max:
