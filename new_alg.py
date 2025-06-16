@@ -57,7 +57,7 @@ y,lmbda = split(sol)
 w,v = TestFunctions(Z)
 F = inner(grad(grad(y)), grad(grad(w))) * dx
 
-#Penalty term for gradients
+#Penalty term for jumps
 h = CellDiameter(mesh)
 pen_1 = 11e2
 pen_0 = 5e3
@@ -78,7 +78,7 @@ F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
 g = as_vector((x[0], x[1], 0))
-bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
+#bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
 #Imposing weakly the Dirichlet BC
 F -= pen_0 / h**3 * inner(g, w) * (ds(1) + ds(3))
@@ -96,8 +96,8 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
 #tau = 10 * hmax #test
-#F += inner(lmbda, grad(w)) / tau * dx
-F += inner(lmbda, grad(w)) * dx
+F += inner(lmbda, grad(w)) / tau * dx
+#F += inner(lmbda, grad(w)) * dx
 
 #Extra terms
 ##F += inner(y - y_prev, w) / tau * dx #For H^2 norm
@@ -113,8 +113,8 @@ eps = .1
 F += inner(grad(y), v) * dx
 
 #Exp of the projection
-proj = tau * projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
-proj = lmbda #test
+proj = projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
+#proj = lmbda #test
 A = dot(grad(y_prev).T, proj)
 alpha = 0 #-.5 #Euclidean # 0 #canonical
 Exp = expm(-(2*alpha+1)/(alpha+1) * dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
@@ -144,7 +144,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     #"ksp_type": "preonly",
     #"pc_type": "lu",
     #'pc_factor_mat_solver_type': 'mumps',
-    #'ksp_monitor': None,
+    'ksp_monitor': None,
     'snes_monitor_true_residual': None})
     #'snes_converged_reason': None,
     #"mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
@@ -181,7 +181,7 @@ while error > eps and i < i_max:
     y_prev.assign(sol.sub(0))
 
     #Getting results
-    y = sol.sub(0)
+    y,lmbda = sol.sub(0),sol.sub(1)
 
     #Computing isometry defect
     defect = dot(grad(y).T, grad(y)) - Identity(2)
@@ -195,7 +195,7 @@ while error > eps and i < i_max:
 
     #Writing solution
     file = VTKFile('sol_LVPP.pvd')
-    file.write(y)
+    file.write(y,lmbda)
 
     with CheckpointFile("sol_LVPP.h5", 'w') as afile:
         afile.save_mesh(mesh)
