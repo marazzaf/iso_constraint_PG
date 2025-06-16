@@ -8,10 +8,10 @@ from expm import expm
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 40
 
-#Loading mesh and initial guess for the deformation
-with CheckpointFile("sol_no_iso.h5", 'r') as afile:
-    meshR = afile.load_mesh("mesh")
-    y_no_iso = afile.load_function(meshR, "deformation")
+##Loading mesh and initial guess for the deformation
+#with CheckpointFile("sol_no_iso.h5", 'r') as afile:
+#    meshR = afile.load_mesh("mesh")
+#    y_no_iso = afile.load_function(meshR, "deformation")
 
 #Square domain
 N = 50
@@ -35,7 +35,7 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 
 #Solution
 sol = Function(Z, name='sol')
-#sol.sub(0).interpolate(y0) #Put initial guess in the function
+sol.sub(0).interpolate(y0) #Put initial guess in the function
 y_prev = Function(V) #previous solution
 y_prev.interpolate(y0)
 
@@ -44,13 +44,13 @@ def projection(U, W):
     aux = dot(U.T, W)
     return W - dot(U, sym(aux))
 
-#Compute initial guess for lambda
-y_no_iso2 = Function(V)
-y_no_iso2.sub(0).interpolate(y_no_iso[0])
-y_no_iso2.sub(1).interpolate(y_no_iso[1])
-y_no_iso2.sub(2).interpolate(y_no_iso[2])
-sol.sub(0).assign(y_no_iso2)
-#sol.sub(1).interpolate(tau * projection(grad(y_prev), grad(y_prev) - grad(y_no_iso2)))
+##Compute initial guess for lambda
+#y_no_iso2 = Function(V)
+#y_no_iso2.sub(0).interpolate(y_no_iso[0])
+#y_no_iso2.sub(1).interpolate(y_no_iso[1])
+#y_no_iso2.sub(2).interpolate(y_no_iso[2])
+##sol.sub(0).assign(y_no_iso2)
+##sol.sub(1).interpolate(tau * projection(grad(y_prev), grad(y_prev) - grad(y_no_iso2)))
 
 #Bilinear form
 y,lmbda = split(sol)
@@ -72,8 +72,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2)) #ref
-#f = Constant((0, 0, 1e-7)) #test
+#f = Constant((0, 0, 2.5e-2)) #ref
+f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -112,14 +112,14 @@ eps = .1
 #Coding the second line of the system
 F += inner(grad(y), v) * dx
 
-##Test with exp of the projection
+#Exp of the projection
 proj = tau * projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
+proj = lmbda #test
 A = dot(grad(y_prev).T, proj)
 alpha = 0 #-.5 #Euclidean # 0 #canonical
-#Exp = expm(dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #Euclidean
-Exp = expm(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #canonical
+Exp = expm(-(2*alpha+1)/(alpha+1) * dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
 Exp = dot(Exp, grad(y_prev)) #for both
-#Exp = dot(Exp, expm(alpha/(alpha+1) * A)) #gives an error. Why?
+#Exp = dot(Exp, expm(alpha/(alpha+1) * A)) #activate for Euclidean
 F += -inner(Exp, v) * dx
 
 #Nonlinear problem
@@ -167,8 +167,13 @@ while error > eps and i < i_max:
     #try:
     #    solver.solve()
     #except ConvergenceError:
+    #    PETSc.Sys.Print('Error')
+    #    #Writing solution
+    #    file = VTKFile('sol_LVPP.pvd')
+    #    file.write(sol.sub(0),sol.sub(1))
+    #    sys.exit()
     #    #break
-    #    pass 
+    #    #pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')
@@ -198,3 +203,4 @@ while error > eps and i < i_max:
 
     ##Update step size
     #tau *= 2
+
