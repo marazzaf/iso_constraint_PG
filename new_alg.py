@@ -56,8 +56,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-#f = Constant((0, 0, 2.5e-2)) #ref
-f = Constant((0, 0, 1e-4)) #test
+f = Constant((0, 0, 2.5e-2)) #ref
+#f = Constant((0, 0, 1e-4)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -80,15 +80,16 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
 tau = hmax #time step
-F += inner(lmbda, grad(w)) / tau * dx
+#F += inner(lmbda, grad(w)) / tau * dx
+F += inner(lmbda, grad(w)) * dx
 
 #Extra terms
 y_prev = Function(V)
 y_prev.interpolate(y0)
-#F += inner(y - y_prev, w) / tau * dx #For H^2 norm
-F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
-#F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
-F += inner(grad(grad(y-y_prev)), grad(grad(w))) / tau * dx #For H^2 norm
+##F += inner(y - y_prev, w) / tau * dx #For H^2 norm
+#F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
+##F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
+#F += inner(grad(grad(y-y_prev)), grad(grad(w))) / tau * dx #For H^2 norm
 
 #Stabilization for lmbda
 eps = .1
@@ -102,12 +103,12 @@ def projection(U, W):
 F += inner(grad(y), v) * dx
 
 ##Test with exp of the projection
-proj = projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
+proj = tau * projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
 A = dot(grad(y_prev).T, proj)
 alpha = 0 #-.5 #Euclidean # 0 #canonical
 #Exp = expm(dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #Euclidean
-Exp = expm(-dot(dot(grad(y_prev), A), grad(y).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #canonical
-Exp = dot(Exp, grad(y_prev))
+Exp = expm(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T)) #canonical
+Exp = dot(Exp, grad(y_prev)) #for both
 #Exp = dot(Exp, expm(alpha/(alpha+1) * A)) #gives an error. Why?
 F += -inner(Exp, v) * dx
 
