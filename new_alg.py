@@ -10,11 +10,8 @@ parameters["form_compiler"]["quadrature_degree"] = 40
 
 #Loading mesh and initial guess for the deformation
 with CheckpointFile("sol_no_iso.h5", 'r') as afile:
-    mesh = afile.load_mesh("mesh")
-    y0 = afile.load_function(mesh, "deformation")
-
-#Use the log to compute initial guess for the direction here!
-
+    meshR = afile.load_mesh("mesh")
+    y_no_iso = afile.load_function(meshR, "deformation")
 
 #Square domain
 N = 50
@@ -24,6 +21,7 @@ mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 #Mesh size
 h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
+tau = hmax #time step
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
@@ -37,9 +35,22 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 
 #Solution
 sol = Function(Z, name='sol')
-sol.sub(0).interpolate(y0) #Put initial guess in the function
+#sol.sub(0).interpolate(y0) #Put initial guess in the function
 y_prev = Function(V) #previous solution
 y_prev.interpolate(y0)
+
+#Projection onto the Stiefel manifold
+def projection(U, W):
+    aux = dot(U.T, W)
+    return W - dot(U, sym(aux))
+
+#Compute initial guess for lambda
+y_no_iso2 = Function(V)
+y_no_iso2.sub(0).interpolate(y_no_iso[0])
+y_no_iso2.sub(1).interpolate(y_no_iso[1])
+y_no_iso2.sub(2).interpolate(y_no_iso[2])
+sol.sub(0).assign(y_no_iso2)
+#sol.sub(1).interpolate(tau * projection(grad(y_prev), grad(y_prev) - grad(y_no_iso2)))
 
 #Bilinear form
 y,lmbda = split(sol)
@@ -61,8 +72,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-#f = Constant((0, 0, 2.5e-2)) #ref
-f = Constant((0, 0, 1e-7)) #test
+f = Constant((0, 0, 2.5e-2)) #ref
+#f = Constant((0, 0, 1e-7)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -84,7 +95,6 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
-tau = hmax #time step
 #tau = 10 * hmax #test
 #F += inner(lmbda, grad(w)) / tau * dx
 F += inner(lmbda, grad(w)) * dx
@@ -98,10 +108,6 @@ F += inner(lmbda, grad(w)) * dx
 #Stabilization for lmbda
 eps = .1
 #F += eps * h**3 * inner(lmbda, v) * dx + eps * h**3 * inner(grad(lmbda), grad(v)) * dx
-
-def projection(U, W):
-    aux = dot(U.T, W)
-    return W - dot(U, sym(aux))
 
 #Coding the second line of the system
 F += inner(grad(y), v) * dx
