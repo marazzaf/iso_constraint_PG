@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 
 #Square domain
-N = 30
+N = 50
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -71,10 +71,10 @@ E = assemble(en)
 PETSc.Sys.Print('Total energy: %.3e' % E)
 
 #Writing solution
-file = VTKFile('sol.pvd')
+file = VTKFile('sol_no_iso.pvd')
 file.write(y)
 
 #Save results
-with CheckpointFile("deformation.h5", 'w') as afile:
-    afile.save_mesh(mesh)  # optional
+with CheckpointFile("sol_no_iso.h5", 'w') as afile:
+    afile.save_mesh(mesh)
     afile.save_function(y)

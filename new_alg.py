@@ -8,10 +8,13 @@ from expm import expm
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 40
 
-##Loading mesh and initial guess for the deformation
-#with CheckpointFile("deformation.h5", 'r') as afile:
-#    mesh = afile.load_mesh("mesh")
-#    y0 = afile.load_function(mesh, "deformation")
+#Loading mesh and initial guess for the deformation
+with CheckpointFile("sol_no_iso.h5", 'r') as afile:
+    mesh = afile.load_mesh("mesh")
+    y0 = afile.load_function(mesh, "deformation")
+
+#Use the log to compute initial guess for the direction here!
+
 
 #Square domain
 N = 50
@@ -35,6 +38,8 @@ y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
 #Solution
 sol = Function(Z, name='sol')
 sol.sub(0).interpolate(y0) #Put initial guess in the function
+y_prev = Function(V) #previous solution
+y_prev.interpolate(y0)
 
 #Bilinear form
 y,lmbda = split(sol)
@@ -43,7 +48,7 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for gradients
 h = CellDiameter(mesh)
-pen_1 = 1100
+pen_1 = 11e2
 pen_0 = 5e3
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
@@ -56,8 +61,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2)) #ref
-#f = Constant((0, 0, 1e-4)) #test
+#f = Constant((0, 0, 2.5e-2)) #ref
+f = Constant((0, 0, 1e-7)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -80,12 +85,11 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
 tau = hmax #time step
+#tau = 10 * hmax #test
 #F += inner(lmbda, grad(w)) / tau * dx
 F += inner(lmbda, grad(w)) * dx
 
 #Extra terms
-y_prev = Function(V)
-y_prev.interpolate(y0)
 ##F += inner(y - y_prev, w) / tau * dx #For H^2 norm
 #F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
 ##F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
@@ -130,7 +134,7 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     #'snes_view': None,
     'snes_rtol': 1e-5,
     #'snes_atol': 1e-5,
-    'snes_max_it': 10,
+    #'snes_max_it': 10,
     #"ksp_type": "preonly",
     #"pc_type": "lu",
     #'pc_factor_mat_solver_type': 'mumps',
@@ -146,17 +150,19 @@ error = 1e3
 eps = 1e-5
 i = 0
 i_max = 50
+#tau = 1
 while error > eps and i < i_max:
     #One more iteration
     i += 1
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    try:
-        solver.solve()
-    except ConvergenceError:
-        #break
-        pass 
+    solver.solve()
+    #try:
+    #    solver.solve()
+    #except ConvergenceError:
+    #    #break
+    #    pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')
@@ -183,3 +189,6 @@ while error > eps and i < i_max:
     with CheckpointFile("sol_LVPP.h5", 'w') as afile:
         afile.save_mesh(mesh)
         afile.save_function(sol)
+
+    ##Update step size
+    #tau *= 2
