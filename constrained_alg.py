@@ -3,7 +3,8 @@ from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
-from expm import expm
+#from expm import expm3
+from expm3 import expm3
 
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 10
@@ -61,7 +62,7 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2))
+#f = Constant((0, 0, 2.5e-2))
 f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
@@ -100,7 +101,7 @@ F += inner(zeta, dot(lmbda.T, grad(y_prev)) + dot(grad(y_prev).T, lmbda)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(grad(y_prev).T, lmbda)
-Exp = expm(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
+Exp = expm3(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
 F += -inner(dot(Exp, grad(y_prev)), v) * dx
 
 #Nonlinear problem
@@ -127,7 +128,27 @@ while error > eps:
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    solver.solve()
+    #solver.solve()
+    try:
+        solver.solve()
+    except ConvergenceError:
+
+        #Writing test
+        file = VTKFile('test.pvd')
+        func = Function(W)
+        func.interpolate(expm3(sol.sub(1)))
+        file.write(func)
+        sys.exit()
+        
+        print(np.isnan(sol.sub(0).dat.data))
+        sys.exit()
+        PETSc.Sys.Print('Error')
+        #Writing solution
+        file = VTKFile('sol_LVPP.pvd')
+        file.write(sol.sub(0),sol.sub(1))
+        sys.exit()
+        #break
+        #pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')

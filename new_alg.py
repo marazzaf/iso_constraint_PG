@@ -4,6 +4,7 @@ from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
 from expm import expm
+import numpy as np
 
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 40
@@ -25,7 +26,7 @@ tau = hmax #time step
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
+W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
@@ -149,6 +150,14 @@ solver = NonlinearVariationalSolver(problem, solver_parameters={
     #'snes_converged_reason': None,
     #"mat_mumps_icntl_11": 1})  # Enables reciprocal condition number estimation
 
+##Test
+#file = VTKFile('test.pvd')
+#XX = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,3))
+#func = Function(XX, name='test')
+##func.interpolate(dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T))
+#func.interpolate(expm(dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T)))
+#file.write(func)
+#sys.exit()
 
 
 #Iterative solve
@@ -163,17 +172,41 @@ while error > eps and i < i_max:
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    solver.solve()
-    #try:
-    #    solver.solve()
-    #except ConvergenceError:
-    #    PETSc.Sys.Print('Error')
-    #    #Writing solution
-    #    file = VTKFile('sol_LVPP.pvd')
-    #    file.write(sol.sub(0),sol.sub(1))
-    #    sys.exit()
-    #    #break
-    #    #pass 
+    #solver.solve()
+    try:
+        solver.solve()
+    except ConvergenceError:
+
+        #Writing test
+        file = VTKFile('test.pvd')
+        XX = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,3))
+        func = Function(XX, name='test')
+        A = dot(grad(y_prev).T, sol.sub(1))
+        #func.interpolate(expm(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T)))
+        #func.interpolate(expm(dot(sol.sub(1), grad(y_prev).T)))
+        #func.interpolate(expm(dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T)))
+        #func.interpolate(expm(dot(sol.sub(1), grad(y_prev).T) - dot(sol.sub(1), grad(y_prev).T)))
+        func.interpolate(dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T))
+        func.interpolate(expm(dot(sol.sub(1), grad(y_prev).T) - dot(grad(y_prev), sol.sub(1).T)))
+        file.write(func)
+        #sys.exit()
+
+        #Saving lambda
+        with CheckpointFile("lambda.h5", 'w') as afile:
+            afile.save_mesh(mesh)
+            lmbda = Function(W, name='lambda')
+            lmbda.assign(sol.sub(1))
+            afile.save_function(lmbda)
+        
+        #print(np.where(np.isnan(sol.sub(0).dat.data)))
+        #sys.exit()
+        PETSc.Sys.Print('Error')
+        #Writing solution
+        file = VTKFile('sol_LVPP.pvd')
+        file.write(sol.sub(0),sol.sub(1))
+        sys.exit()
+        #break
+        #pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')
