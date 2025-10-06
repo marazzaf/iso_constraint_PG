@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
 #from expm import expm3
-from expm3 import expm3
+from expm3_fix import expm3
 
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 10
@@ -15,7 +15,7 @@ parameters["form_compiler"]["quadrature_degree"] = 10
 #    y0 = afile.load_function(mesh, "deformation")
 
 #Square domain
-N = 50
+N = 25
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -25,7 +25,7 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2))
+W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
 X = TensorFunctionSpace(mesh, 'DG', 0) #Lagrange multiplier 
 Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
@@ -67,11 +67,11 @@ f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
-g = as_vector((x[0], x[1], 0))
+yD = as_vector((x[0], x[1], 0))
 #bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
 #Imposing weakly the Dirichlet BC
-F -= pen_0 / h**3 * inner(g, w) * (ds(1) + ds(3))
+F -= pen_0 / h**3 * inner(yD, w) * (ds(1) + ds(3))
 F += pen_0 / h**3 * inner(y, w) * (ds(1) + ds(3))
 
 #Imposing weakly the normal gradient
@@ -93,7 +93,8 @@ def g(U,D,Dt):
 #Adding the term for the tangent direction
 tau = hmax #time step
 #tau = 1e-5
-F += g(grad(y_prev), lmbda, grad(w)) / tau * dx
+#F += g(grad(y_prev), lmbda, grad(w)) / tau * dx
+F += g(grad(y_prev), lmbda, grad(w)) * dx
 
 #Adding the terms for the Lagrange multiplier
 F += inner(mu, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
@@ -101,8 +102,10 @@ F += inner(zeta, dot(lmbda.T, grad(y_prev)) + dot(grad(y_prev).T, lmbda)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(grad(y_prev).T, lmbda)
-Exp = expm3(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
+#Exp = expm3(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
+Exp = expm3((-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T)) * tau)
 F += -inner(dot(Exp, grad(y_prev)), v) * dx
+
 
 #Nonlinear problem
 problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)

@@ -3,7 +3,7 @@ from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
-from expm import expm
+from expm3_fix import expm3
 import numpy as np
 
 #For performance
@@ -15,7 +15,7 @@ parameters["form_compiler"]["quadrature_degree"] = 40
 #    y_no_iso = afile.load_function(meshR, "deformation")
 
 #Square domain
-N = 50
+N = 25
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -45,6 +45,12 @@ def projection(U, W):
     aux = dot(U.T, W)
     return W - dot(U, sym(aux))
 
+#Stiefled manifold canonical metric
+def g(U,D,Dt):
+    aux = Identity(3) - .5 * dot(U, U.T)
+    aux = dot(aux, Dt)
+    return tr(dot(D.T, aux))
+
 ##Compute initial guess for lambda
 #y_no_iso2 = Function(V)
 #y_no_iso2.sub(0).interpolate(y_no_iso[0])
@@ -73,16 +79,16 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-#f = Constant((0, 0, 2.5e-2)) #ref
-f = Constant((0, 0, 0)) #test
+f = Constant((0, 0, 2.5e-2)) #ref
+#f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
-g = as_vector((x[0], x[1], 0))
-#bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
+yD = as_vector((x[0], x[1], 0))
+#bcs = [DirichletBC(Z.sub(0), yD, 1), DirichletBC(Z.sub(0), yD, 3)]
 
 #Imposing weakly the Dirichlet BC
-F -= pen_0 / h**3 * inner(g, w) * (ds(1) + ds(3))
+F -= pen_0 / h**3 * inner(yD, w) * (ds(1) + ds(3))
 F += pen_0 / h**3 * inner(y, w) * (ds(1) + ds(3))
 
 #Imposing weakly the normal gradient
@@ -97,18 +103,8 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the rhs for the LVPP
 #tau = 10 * hmax #test
-F += inner(lmbda, grad(w)) / tau * dx
+F += g(grad(y), lmbda, grad(w)) / tau * dx
 #F += inner(lmbda, grad(w)) * dx
-
-#Extra terms
-##F += inner(y - y_prev, w) / tau * dx #For H^2 norm
-#F += inner(jump(y-y_prev), jump(w)) / avg(h)**3 / tau * dS #For H^2_h norm
-##F += inner(jump(grad(y-y_prev)), jump(grad(w))) / avg(h) / tau * dS #For H^2_h norm
-#F += inner(grad(grad(y-y_prev)), grad(grad(w))) / tau * dx #For H^2 norm
-
-#Stabilization for lmbda
-eps = .1
-#F += eps * h**3 * inner(lmbda, v) * dx + eps * h**3 * inner(grad(lmbda), grad(v)) * dx
 
 #Coding the second line of the system
 F += inner(grad(y), v) * dx
@@ -118,7 +114,7 @@ proj = projection(grad(y_prev), lmbda) #tau * projection(grad(y_prev), lmbda)
 #proj = lmbda #test
 A = dot(grad(y_prev).T, proj)
 alpha = 0 #-.5 #Euclidean # 0 #canonical
-Exp = expm(-(2*alpha+1)/(alpha+1) * dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
+Exp = expm3(-(2*alpha+1)/(alpha+1) * dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(proj, grad(y_prev).T) - dot(grad(y_prev), proj.T))
 Exp = dot(Exp, grad(y_prev)) #for both
 #Exp = dot(Exp, expm(alpha/(alpha+1) * A)) #activate for Euclidean
 F += -inner(Exp, v) * dx
@@ -228,7 +224,10 @@ while error > eps and i < i_max:
 
     #Writing solution
     file = VTKFile('sol_LVPP.pvd')
-    file.write(y,lmbda)
+    aux = Function(V)
+    aux.interpolate(y - as_vector((x[0], x[1], 0)))
+    file.write(aux)
+    sys.exit()
 
     with CheckpointFile("sol_LVPP.h5", 'w') as afile:
         afile.save_mesh(mesh)
