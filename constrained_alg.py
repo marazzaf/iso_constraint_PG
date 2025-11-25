@@ -25,8 +25,8 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2))
-X = TensorFunctionSpace(mesh, 'DG', 0) #Lagrange multiplier 
+W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Tangent vector
+X = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True) #Lagrange multiplier 
 Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 
@@ -41,7 +41,7 @@ y_prev = Function(V) #Stores previous deformation
 y_prev.interpolate(y0)
 
 #Bilinear form
-y,lmbda,mu = split(sol)
+y,mu,gamma = split(sol)
 w,v,zeta = TestFunctions(Z)
 F = inner(grad(grad(y)), grad(grad(w))) * dx
 
@@ -62,8 +62,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-#f = Constant((0, 0, 2.5e-2))
-f = Constant((0, 0, 0)) #test
+f = Constant((0, 0, 2.5e-2))
+#f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -84,27 +84,20 @@ F += -inner(dot(grad(grad(y)), n), grad(w)) * (ds(1) + ds(3))
 F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
-#Stiefled manifold canonical metric
-def g(U,D,Dt):
-    aux = Identity(3) - .5 * dot(U, U.T)
-    aux = dot(aux, Dt)
-    return tr(dot(D.T, aux))
-
 #Adding the term for the tangent direction
 tau = hmax #time step
 #tau = 1e-5
-#F += g(grad(y_prev), lmbda, grad(w)) / tau * dx
-F += g(grad(y_prev), lmbda, grad(w)) * dx
+F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
-F += inner(mu, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
-F += inner(zeta, dot(lmbda.T, grad(y_prev)) + dot(grad(y_prev).T, lmbda)) * dx
+F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
+F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
-A = dot(grad(y_prev).T, lmbda)
+#A = dot(grad(y_prev).T, lmbda)
 #Exp = expm3(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
-Exp = expm3((-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T)) * tau)
-F += -inner(dot(Exp, grad(y_prev)), v) * dx
+Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
+F += inner(grad(y) - dot(Exp, grad(y_prev)), v) * dx
 
 
 #Nonlinear problem

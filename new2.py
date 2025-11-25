@@ -29,6 +29,7 @@ PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 #Initial guess
 x = SpatialCoordinate(mesh)
 y0 = as_vector((x[0], x[1], 0)) #Initial guess in the Stiefel manifold
+#y0 = as_vector((sin(x[0])*cos(x[1]), sin(x[0])*sin(x[1]), cos(x[1])))#Not flat initial guess
 
 #Solution
 sol = Function(Z, name='sol')
@@ -62,8 +63,8 @@ F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-orde
 F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-#f = Constant((0, 0, 2.5e-2)) #ref
-f = Constant((0, 0, 0)) #test
+f = Constant((0, 0, 2.5e-2)) #ref
+#f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -85,8 +86,11 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Coding the first line for the search direction
-proj1 = projection(grad(y_prev), lmbda)
-F += inner(proj1, grad(w)) * dx #test
+#proj1 = projection(grad(y_prev), lmbda)
+#proj1 = lmbda
+#F += inner(proj1, grad(w)) * dx #test
+proj1 = projection(grad(y_prev), grad(w))
+F += inner(proj1, lmbda) * dx #test
 
 
 #Coding the second line of the system
@@ -143,7 +147,7 @@ while error > eps and i < i_max:
 
     #Computing projection of search direction
     search = Function(W, name='lambda proj')
-    search.assign(projection(grad(y_prev), lmbda))
+    search.interpolate(projection(grad(y_prev), lmbda))
     
     #Computing error (H^2_h norm?)
     #error = norm(sol.sub(0) - y_prev, 'l2')
