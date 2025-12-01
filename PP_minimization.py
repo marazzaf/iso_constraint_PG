@@ -54,12 +54,10 @@ F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
 #Symmetry and penalty terms for nonconformity
 n = FacetNormal(mesh)
-#F += -inner(dot(avg(grad(grad(y))), n('+')), jump(grad(w))) * dS
-#F += -inner(dot(avg(grad(grad(w))), n('+')), jump(grad(y))) * dS #symmetry term
-F += -inner(avg(dot(grad(grad(y)), n)), jump(grad(w))) * dS
-F += -inner(avg(dot(grad(grad(w)), n)), jump(grad(y))) * dS #symmetry term
-F += -inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
-F += -inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
+F -= inner(avg(dot(grad(grad(y)), n)), jump(grad(w))) * dS
+F -= inner(avg(dot(grad(grad(w)), n)), jump(grad(y))) * dS #symmetry term
+F += inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
+F += inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))
@@ -127,6 +125,8 @@ func = Function(V, name='sol')
 
 #Computing total energy
 en = .5 * inner(grad(grad(sol.sub(0))), grad(grad(sol.sub(0)))) * dx - inner(f, sol.sub(0)) * dx
+en += .5 * pen_1 / avg(h) * inner(jump(grad(sol.sub(0))), jump(grad(sol.sub(0)))) * dS + .5 * pen_0 / avg(h)**3 * inner(jump(sol.sub(0)), jump(sol.sub(0))) * dS
+en -= inner(dot(avg(grad(grad(sol.sub(0)))), n('+')), jump(grad(sol.sub(0)))) * dS
 E = assemble(en)
 PETSc.Sys.Print('Total energy: %.3e' % E)
 
@@ -162,9 +162,15 @@ while error > eps:
     #    #break
     #    #pass 
 
-    #Computing error (H^2_h norm?)
-    error = norm(sol.sub(0) - y_prev, 'l2')
+    #Computing error (H^2_h norm)
+    delta = sol.sub(0) - y_prev
+    #error = norm(delta, 'l2')
+    err1 = norm(grad(grad(delta)), 'l2')**2
+    err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
+    err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
+    error = sqrt(err1 + err2 + err3)
     PETSc.Sys.Print('  Error: %.3e' % error)
+    #Updating previous solution
     y_prev.assign(sol.sub(0))
 
     #Print energy and iso defect
@@ -177,13 +183,3 @@ while error > eps:
     func.assign(sol.sub(0))
     with CheckpointFile("sol.h5", 'a') as afile:
         afile.save_function(func)
-
-#Splitting results
-y = sol.sub(0)
-
-
-
-
-#Writing solution
-file = VTKFile('sol.pvd')
-file.write(y)
