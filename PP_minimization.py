@@ -105,14 +105,30 @@ problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
 
 #Solver parameters
 solver = NonlinearVariationalSolver(problem, solver_parameters={
-    "snes_monitor": None,
+    #"snes_monitor": None,
     "snes_type": "newtonls",
     "ksp_type": "preonly",
     "pc_type": "lu",
     'pc_factor_mat_solver_type': 'mumps',
-    'ksp_monitor': None
+    #'ksp_monitor': None
 })
 
+#Computing isometry defect
+defect = dot(grad(sol.sub(0)).T, grad(sol.sub(0))) - Identity(2)
+Norm = sqrt(inner(defect, defect))
+D = assemble(Norm * dx)
+#Initial isometry defect
+PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
+
+#Store result as hdf5 file
+with CheckpointFile("sol.h5", 'a') as afile:
+    afile.save_mesh(mesh)
+func = Function(V, name='sol')
+
+#Computing total energy
+en = .5 * inner(grad(grad(sol.sub(0))), grad(grad(sol.sub(0)))) * dx - inner(f, sol.sub(0)) * dx
+E = assemble(en)
+PETSc.Sys.Print('Total energy: %.3e' % E)
 
 #Iterative solve
 error = 1e3
@@ -124,45 +140,49 @@ while error > eps:
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    #solver.solve()
-    try:
-        solver.solve()
-    except ConvergenceError:
-
-        #Writing test
-        file = VTKFile('test.pvd')
-        func = Function(W)
-        func.interpolate(expm3(sol.sub(1)))
-        file.write(func)
-        sys.exit()
-        
-        print(np.isnan(sol.sub(0).dat.data))
-        sys.exit()
-        PETSc.Sys.Print('Error')
-        #Writing solution
-        file = VTKFile('sol_LVPP.pvd')
-        file.write(sol.sub(0),sol.sub(1))
-        sys.exit()
-        #break
-        #pass 
+    solver.solve()
+    #try:
+    #    solver.solve()
+    #except ConvergenceError:
+    #
+    #    #Writing test
+    #    file = VTKFile('test.pvd')
+    #    func = Function(W)
+    #    func.interpolate(expm3(sol.sub(1)))
+    #    file.write(func)
+    #    sys.exit()
+    #    
+    #    print(np.isnan(sol.sub(0).dat.data))
+    #    sys.exit()
+    #    PETSc.Sys.Print('Error')
+    #    #Writing solution
+    #    file = VTKFile('sol_LVPP.pvd')
+    #    file.write(sol.sub(0),sol.sub(1))
+    #    sys.exit()
+    #    #break
+    #    #pass 
 
     #Computing error (H^2_h norm?)
     error = norm(sol.sub(0) - y_prev, 'l2')
     PETSc.Sys.Print('  Error: %.3e' % error)
     y_prev.assign(sol.sub(0))
 
+    #Print energy and iso defect
+    D = assemble(Norm * dx)
+    PETSc.Sys.Print('  D_h(y_h): %.3e' % D)
+    E = assemble(en)
+    PETSc.Sys.Print('  Total energy: %.3e' % E)
+
+    #Write result
+    func.assign(sol.sub(0))
+    with CheckpointFile("sol.h5", 'a') as afile:
+        afile.save_function(func)
+
 #Splitting results
 y = sol.sub(0)
 
-#Computing isometry defect
-defect = dot(grad(y).T, grad(y)) - Identity(2)
-D = norm(defect, 'l1')
-PETSc.Sys.Print('Iso defect: %.3e' % D)
 
-#Computing total energy
-en = .5 * inner(grad(grad(y)), grad(grad(y))) * dx - inner(f, y) * dx
-E = assemble(en)
-PETSc.Sys.Print('Total energy: %.3e' % E)
+
 
 #Writing solution
 file = VTKFile('sol.pvd')
