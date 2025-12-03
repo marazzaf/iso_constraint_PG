@@ -29,6 +29,7 @@ W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Tangent vector
 X = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True) #Lagrange multiplier 
 Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
+PETSc.Sys.Print('Nb cells: %i' % (W.dim()/6))
 
 #Initial guess
 x = SpatialCoordinate(mesh)
