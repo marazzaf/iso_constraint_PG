@@ -3,6 +3,7 @@ from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
+sys.path.append('../')
 #from expm import expm3
 from expm3_fix import expm3
 

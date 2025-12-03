@@ -9,15 +9,8 @@ from expm3_fix import expm3
 #For performance
 parameters["form_compiler"]["quadrature_degree"] = 10
 
-##Loading mesh and initial guess for the deformation
-#with CheckpointFile("deformation.h5", 'r') as afile:
-#    mesh = afile.load_mesh("mesh")
-#    y0 = afile.load_function(mesh, "deformation")
-
-#Square domain
-N = 25
-H = 4
-mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
+#Import mesh
+mesh = Mesh('mesh.msh')
 
 #Mesh size
 h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
@@ -61,12 +54,11 @@ F += inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
 F += inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2))
-#f = Constant((0, 0, 0)) #test
+f = Constant((0, 0, 1e-2))
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
-yD = as_vector((x[0], x[1], 0))
+yD = as_vector((x[0]+sign(x[0])*1.4, x[1], 0))
 #bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
 
 #Imposing weakly the Dirichlet BC
