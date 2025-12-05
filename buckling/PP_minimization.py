@@ -44,8 +44,8 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for jumps
 h = CellDiameter(mesh)
-pen_1 = 11e2
-pen_0 = 5e3
+pen_1 = 1e4 #11e2
+pen_0 = 1e4 #5e3
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
@@ -89,12 +89,10 @@ F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) *
 F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
-#Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
-#F += inner(grad(y) - dot(Exp, grad(y_prev)), v) * dx
 A = dot(grad(y_prev).T, mu)
 Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
 Exp = dot(Exp, grad(y_prev))
-F += inner(grad(y) - dot(Exp, expm(-A)), v) * dx
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
 
 #Solver parameters
 parameters={
