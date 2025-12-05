@@ -4,6 +4,7 @@ from firedrake.output import VTKFile
 import sys
 from scipy.special import factorial
 sys.path.append('../')
+from expm import expm2
 from expm3_fix import expm3
 
 #For performance
@@ -88,10 +89,12 @@ F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) *
 F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
-#A = dot(grad(y_prev).T, lmbda)
-#Exp = expm3(-dot(dot(grad(y_prev), A), grad(y_prev).T) + dot(lmbda, grad(y_prev).T) - dot(grad(y_prev), lmbda.T))
+#Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
+#F += inner(grad(y) - dot(Exp, grad(y_prev)), v) * dx
+A = dot(grad(y_prev).T, mu)
 Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
-F += inner(grad(y) - dot(Exp, grad(y_prev)), v) * dx
+Exp = dot(Exp, grad(y_prev))
+F += inner(grad(y) - dot(Exp, expm(-A)), v) * dx
 
 #Solver parameters
 parameters={
