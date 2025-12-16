@@ -21,9 +21,10 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Tangent vector
-X = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True) #Lagrange multiplier 
-Z = V * W * X
+W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2)) #Tangent vector
+X = TensorFunctionSpace(mesh, 'CG', 1, symmetry=True) #Lagrange multiplier
+Z = MixedFunctionSpace([V, W, X])
+
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 PETSc.Sys.Print('Nb cells: %i' % (W.dim()/6))
 
@@ -44,8 +45,8 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for jumps
 h = CellDiameter(mesh)
-pen_1 = 11e2
-pen_0 = 5e3
+pen_1 = Constant(11e2)
+pen_0 = Constant(5e3)
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
@@ -58,7 +59,6 @@ F += inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))
-#f = Constant((0, 0, 0)) #test
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -80,36 +80,35 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Adding the term for the tangent direction
-tau = hmax #time step
-#tau = 1e-5
+tau = Constant(hmax) #time step
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
 F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
 F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
 
-#Last line of the equation with the exponential of the Stiefel manifold
+##Last line of the equation with the exponential of the Stiefel manifold
+#A = dot(grad(y_prev).T, mu)
 #Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
-#F += inner(grad(y) - dot(Exp, grad(y_prev)), v) * dx
+#Exp = dot(Exp, grad(y_prev))
+#F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
 
-#test
+#test cannonical metric
 A = dot(grad(y_prev).T, mu)
-Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
+aux = dot(A, grad(y_prev).T)
+Exp = expm3(-dot(grad(y_prev), aux) + dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T))
 Exp = dot(Exp, grad(y_prev))
-F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
-
-#Nonlinear problem
-problem = NonlinearVariationalProblem(F, sol) #, bcs=bcs)
+F += inner(grad(y) - Exp, v) * dx
 
 #Solver parameters
-solver = NonlinearVariationalSolver(problem, solver_parameters={
+parameters={
     #"snes_monitor": None,
     "snes_type": "newtonls",
     "ksp_type": "preonly",
     "pc_type": "lu",
     'pc_factor_mat_solver_type': 'mumps',
     #'ksp_monitor': None
-})
+}
 
 #Computing isometry defect
 defect = dot(grad(sol.sub(0)).T, grad(sol.sub(0))) - Identity(2)
@@ -140,27 +139,7 @@ while error > eps:
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    solver.solve()
-    #try:
-    #    solver.solve()
-    #except ConvergenceError:
-    #
-    #    #Writing test
-    #    file = VTKFile('test.pvd')
-    #    func = Function(W)
-    #    func.interpolate(expm3(sol.sub(1)))
-    #    file.write(func)
-    #    sys.exit()
-    #    
-    #    print(np.isnan(sol.sub(0).dat.data))
-    #    sys.exit()
-    #    PETSc.Sys.Print('Error')
-    #    #Writing solution
-    #    file = VTKFile('sol_LVPP.pvd')
-    #    file.write(sol.sub(0),sol.sub(1))
-    #    sys.exit()
-    #    #break
-    #    #pass 
+    solve(F == 0, sol, solver_parameters=parameters)
 
     #Computing error (H^2_h norm)
     delta = sol.sub(0) - y_prev
