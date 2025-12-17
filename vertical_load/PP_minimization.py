@@ -84,21 +84,22 @@ tau = Constant(hmax) #time step
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
-F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx
+#F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx #original
+F += inner(gamma, dot(grad(w).T, grad(y_prev + y)) + dot(grad(y_prev + y).T, grad(w))) * dx #test
 F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
 
-##Last line of the equation with the exponential of the Stiefel manifold
-#A = dot(grad(y_prev).T, mu)
-#Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
-#Exp = dot(Exp, grad(y_prev))
-#F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
-
-#test cannonical metric
+#Last line of the equation with the exponential of the Stiefel manifold
 A = dot(grad(y_prev).T, mu)
-aux = dot(A, grad(y_prev).T)
-Exp = expm3(-dot(grad(y_prev), aux) + dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T))
+Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
 Exp = dot(Exp, grad(y_prev))
-F += inner(grad(y) - Exp, v) * dx
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
+
+##test cannonical metric
+#A = dot(grad(y_prev).T, mu)
+#aux = dot(A, grad(y_prev).T)
+#Exp = expm3(-dot(grad(y_prev), aux) + dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T))
+#Exp = dot(Exp, grad(y_prev))
+#F += inner(grad(y) - Exp, v) * dx
 
 #Solver parameters
 parameters={
