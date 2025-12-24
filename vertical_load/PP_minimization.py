@@ -2,13 +2,12 @@ from firedrake import *
 from firedrake.petsc import PETSc
 from firedrake.output import VTKFile
 import sys
-from scipy.special import factorial
 sys.path.append('../')
 from expm import expm2
 from expm3_fix import expm3
 
 #For performance
-parameters["form_compiler"]["quadrature_degree"] = 10
+#parameters["form_compiler"]["quadrature_degree"] = 1 #10
 
 #Square domain
 N = 25
@@ -21,8 +20,8 @@ hmax = h_func.dat.data.max()
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
-W = TensorFunctionSpace(mesh, 'CG', 1, shape=(3,2)) #Tangent vector
-X = TensorFunctionSpace(mesh, 'CG', 1, symmetry=True) #Lagrange multiplier
+W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Tangent vector
+X = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True) #Lagrange multiplier
 Z = MixedFunctionSpace([V, W, X])
 
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
@@ -85,14 +84,19 @@ F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
 #F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx #original
-F += inner(gamma, dot(grad(w).T, grad(y_prev + y)) + dot(grad(y_prev + y).T, grad(w))) * dx #test
-F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
+##F += inner(gamma, dot(grad(w).T, grad(y_prev + y)) + dot(grad(y_prev + y).T, grad(w))) * dx #test Brendan version
+#F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx
+#test with lower quadrature
+F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx(metadata={"quadrature_degree": 0})
+F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx(metadata={"quadrature_degree": 0})
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(grad(y_prev).T, mu)
 Exp = expm3((dot(mu, grad(y_prev).T) - dot(grad(y_prev), mu.T)))
 Exp = dot(Exp, grad(y_prev))
-F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
+#F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx
+#test with lower quadrature
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 0})
 
 ##test cannonical metric
 #A = dot(grad(y_prev).T, mu)
