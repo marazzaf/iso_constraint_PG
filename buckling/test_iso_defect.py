@@ -102,7 +102,13 @@ parameters={
 #Computing isometry defect
 defect = dot(grad(sol.sub(0)).T, grad(sol.sub(0))) - Identity(2)
 Norm = sqrt(inner(defect, defect))
-D = assemble(Norm * dx(metadata={"quadrature_degree": 0}))
+DG = FunctionSpace(mesh, 'DG', 0)
+Defect = Function(DG)
+Defect.interpolate(Norm)
+D = Defect.dat.data_ro.max()
+
+#Wrong isometry defect
+#D = assemble(Norm * dx(metadata={"quadrature_degree": 0}))
 #Initial isometry defect
 PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
 
@@ -153,7 +159,9 @@ for alpha in np.arange(delta_t, 1+delta_t, step=delta_t):
         y_prev.assign(sol.sub(0))
 
         #Print energy and iso defect
-        D = assemble(Norm * dx(metadata={"quadrature_degree": 0}))
+        Defect.interpolate(Norm)
+        D = Defect.dat.data_ro.max()
+        #D = assemble(Norm * dx(metadata={"quadrature_degree": 0}))
         PETSc.Sys.Print('    D_h(y_h): %.3e' % D)
         E = assemble(en)
         PETSc.Sys.Print('    Total energy: %.3e' % E)
