@@ -5,6 +5,7 @@ import sys
 sys.path.append('../')
 from expm import expm2
 from expm3_fix import expm3
+from stiefel_project import projection
 
 #Import mesh
 mesh = Mesh('mesh.msh', name='mesh')
