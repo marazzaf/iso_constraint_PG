@@ -134,7 +134,7 @@ def projection(U, W):
 #Iterative solve
 eps = 1e-5
 it = int(0)
-delta_t = 1e-4 #1e-2
+delta_t = 1e-2 #1e-4
 for alpha in np.arange(delta_t, 1+delta_t, step=delta_t):
     it += 1 #Iteration count
     PETSc.Sys.Print('alpha: %.3e' % alpha)
