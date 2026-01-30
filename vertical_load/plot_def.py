@@ -2,11 +2,9 @@ from firedrake import *
 from firedrake.petsc import PETSc
 import sys
 
-with CheckpointFile("sol_gf.h5", 'r') as afile: #LVPP $gf
+with CheckpointFile("sol.h5", 'r') as afile: #LVPP $gf
     mesh = afile.load_mesh("mesh")
-    sol = afile.load_function(mesh, "sol") #sol #solution
-
-y = sol.sub(0)
+    y = afile.load_function(mesh, "sol") #sol #solution
 
 import numpy as np
 
@@ -32,5 +30,5 @@ plt.plot(x_coords, norms)
 #plt.ylabel("u(x, 0)")
 #plt.title("Function values along y = 0")
 #plt.grid(True)
-plt.savefig('GF.pdf')
+plt.savefig('PG.pdf')
 plt.show()

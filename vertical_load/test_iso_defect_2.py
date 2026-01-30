@@ -17,13 +17,13 @@ mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 #Mesh size
 h_func = Function(FunctionSpace(mesh, "DG", 0)).interpolate(CellDiameter(mesh))
 hmax = h_func.dat.data.max()
+PETSc.Sys.Print('Mesh size: %.3e' % hmax)
 
 #FEM spaces
 V = VectorFunctionSpace(mesh, 'DG', 2, dim=3)
 W = TensorFunctionSpace(mesh, 'DG', 0, shape=(3,2)) #Tangent vector
 X = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True) #Lagrange multiplier
-Z = MixedFunctionSpace([V, W, X])
-
+Z = V * W * X
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 PETSc.Sys.Print('Nb cells: %i' % (W.dim()/6))
 
@@ -135,8 +135,10 @@ def projection(U, W):
 #Iterative solve
 error = 1e3
 eps = 1e-5
+tol = 1e-5 #tol on energy variation
+E_prev = E
 i = 0
-while error > eps:
+while error > tol:
     #One more iteration
     i += 1
     PETSc.Sys.Print('Iteration: %i' % i)
@@ -151,21 +153,27 @@ while error > eps:
     Exp_aux = dot(Exp_aux, G_prev)
     G_prev.interpolate(dot(Exp_aux, expm2(-A_aux)))
 
-    #Computing error (H^2_h norm)
-    delta = sol.sub(0) - y_prev
-    err1 = norm(grad(grad(delta)), 'l2')**2
-    err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
-    err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
-    error = sqrt(err1 + err2 + err3)
-    PETSc.Sys.Print('  Error: %.3e' % error)
     #Updating previous solution
     y_prev.assign(sol.sub(0))
+
+    ##Computing error (H^2_h norm)
+    #delta = sol.sub(0) - y_prev
+    #err1 = norm(grad(grad(delta)), 'l2')**2
+    #err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
+    #err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
+    #error = sqrt(err1 + err2 + err3)
+    #PETSc.Sys.Print('  Error: %.3e' % error)
 
     #Print energy and iso defect
     Defect.interpolate(Norm)
     D = Defect.dat.data_ro.max()
     PETSc.Sys.Print('  D_h(y_h): %.3e' % D)
+
+    #computing energy error
     E = assemble(en)
+    error = abs(E - E_prev) / float(tau)
+    E_prev = E
+    PETSc.Sys.Print('  Error energy: %.3e' % error)
     PETSc.Sys.Print('  Total energy: %.3e' % E)
 
     #Write result
