@@ -79,14 +79,15 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * ds(1) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * ds(1)
 
 #Adding the term for the tangent direction
-tau = hmax #time step
+tau = Constant(hmax) #time step
 #tau = 1e-2
 #tau = 1e-4
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
-F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx#(metadata={"quadrature_degree": 0})
-F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx#(metadata={"quadrature_degree": 0})
+F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx #test
+#F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx #ref
+F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(G_prev.T, mu)
@@ -132,9 +133,9 @@ def projection(U, W):
     return W - dot(U, sym(aux))
 
 #Iterative solve
-eps = 1e-5
+eps = 1e-3
 it = int(0)
-delta_t = 1e-2 #1e-4
+delta_t = 1e-3 #1e-4
 for alpha in np.arange(delta_t, 1+delta_t, step=delta_t):
     it += 1 #Iteration count
     PETSc.Sys.Print('alpha: %.3e' % alpha)
@@ -147,6 +148,7 @@ for alpha in np.arange(delta_t, 1+delta_t, step=delta_t):
 
     #For subiterations
     error = 1e3
+    E_prev = E
     i = 0 #count
     while error > eps:
         i += 1 #One more subiteration
@@ -162,22 +164,28 @@ for alpha in np.arange(delta_t, 1+delta_t, step=delta_t):
         Exp_aux = dot(Exp_aux, G_prev)
         G_prev.interpolate(dot(Exp_aux, expm2(-A_aux)))
 
-        #Computing error (H^2_h norm)
-        delta = sol.sub(0) - y_prev
-        err1 = norm(grad(grad(delta)), 'l2')**2
-        err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
-        err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
-        error = sqrt(err1 + err2 + err3)
-        PETSc.Sys.Print('    Error: %.3e' % error)
         #Updating previous solution
         y_prev.assign(sol.sub(0))
+
+        ##Computing error (H^2_h norm)
+        #delta = sol.sub(0) - y_prev
+        #err1 = norm(grad(grad(delta)), 'l2')**2
+        #err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
+        #err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
+        #error = sqrt(err1 + err2 + err3)
+        #PETSc.Sys.Print('    Error: %.3e' % error)
 
         #Print energy and iso defect
         Defect.interpolate(Norm)
         D = Defect.dat.data_ro.max()
         PETSc.Sys.Print('    D_h(y_h): %.3e' % D)
+
+        #Comuting energy error
         E = assemble(en)
+        error = abs(E - E_prev) / float(tau)
+        E_prev = E
         PETSc.Sys.Print('    Total energy: %.3e' % E)
+        PETSc.Sys.Print('    Error energy: %.3e' % error)
 
     #Write result
     func.assign(sol.sub(0))
