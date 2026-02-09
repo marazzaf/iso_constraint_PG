@@ -49,8 +49,10 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for jumps
 h = CellDiameter(mesh)
-pen_1 = Constant(11e2)
-pen_0 = Constant(5e3)
+#pen_1 = Constant(11e2) #original
+#pen_0 = Constant(5e3) #original
+pen_1 = Constant(1e2) #test
+pen_0 = Constant(1e2) #test
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
@@ -112,6 +114,8 @@ parameters={
     "ksp_type": "preonly",
     "pc_type": "lu",
     'pc_factor_mat_solver_type': 'mumps',
+    #"snes_rtol": 1e-10,
+    #"snes_atol": 1e-12
     #'ksp_monitor': None
 }
 
