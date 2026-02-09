@@ -86,15 +86,15 @@ tau = Constant(hmax) #time step
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
-F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx #test
-#F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx #original
+#F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx #original
+F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx #test
 F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx #keep
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(G_prev.T, mu)
 Exp = expm3((dot(mu, G_prev.T) - dot(G_prev, mu.T)))
 Exp = dot(Exp, G_prev)
-F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 10}) #0
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 0}) #0
 
 #Solver parameters
 parameters={
@@ -136,7 +136,7 @@ def projection(U, W):
 #Iterative solve
 error = 1e3
 eps = 1e-5
-tol = 1e-3 #tol on energy variation
+tol = 1e-5 #tol on energy variation
 E_prev = E
 i = 0
 while error > tol:
