@@ -91,7 +91,7 @@ F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
 #test with lower quadrature
-F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx(metadata={"quadrature_degree": 0})
+F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx(metadata={"quadrature_degree": 0})
 F += inner(zeta, dot(mu.T, grad(y_prev)) + dot(grad(y_prev).T, mu)) * dx(metadata={"quadrature_degree": 0})
 
 #Last line of the equation with the exponential of the Stiefel manifold
