@@ -59,13 +59,7 @@ F += inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 f = Constant((0, 0, 1e-2)) #1e-2 #1e-5
 F += -inner(f, w) * dx
 
-##Dirichlet boundary conditions
-#alpha = 1e-2 #1e-3 #5e-5
-#yD = as_vector((x[0]-sign(x[0])*alpha*1.4, x[1], 0))
-##bcs = [DirichletBC(Z.sub(0), g, 1), DirichletBC(Z.sub(0), g, 3)]
-
 #Imposing weakly the Dirichlet BC
-#F_bc = -pen_0 / h**3 * inner(yD, w) * ds(1)
 F += pen_0 / h**3 * inner(y, w) * ds(1)
 
 #Imposing weakly the normal gradient
@@ -80,20 +74,17 @@ F += inner(dot(grad(grad(w)), n), Phi) * ds(1)
 
 #Adding the term for the tangent direction
 tau = Constant(hmax) #time step
-#tau = 1e-2
-#tau = 1e-4
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
 F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx #test
-#F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx #ref
 F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold
 A = dot(G_prev.T, mu)
 Exp = expm3((dot(mu, G_prev.T) - dot(G_prev, mu.T)))
 Exp = dot(Exp, G_prev)
-F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 10}) #0
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 0})
 
 #Solver parameters
 parameters={

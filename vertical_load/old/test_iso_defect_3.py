@@ -143,7 +143,7 @@ PETSc.Sys.Print('Total energy: %.3e' % E)
 
 #Iterative solve
 error = 1e3
-eps = 1e-5
+eps = 1e-3
 E_prev = E
 i = 0
 while error > eps:

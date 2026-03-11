@@ -10,7 +10,7 @@ from expm3_fix import expm3
 #parameters["form_compiler"]["quadrature_degree"] = 1 #10
 
 #Square domain
-N = 25
+N = 60 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -47,8 +47,8 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for jumps
 h = CellDiameter(mesh)
-pen_1 = Constant(11e2) #Could do less, no?
-pen_0 = Constant(5e3) #Could do less, no?
+pen_1 = Constant(1e2) #Could do less, no?
+pen_0 = Constant(1e2) #Could do less, no?
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
@@ -82,7 +82,8 @@ F += -inner(dot(grad(grad(w)), n), grad(y)) * (ds(1) + ds(3)) #symmetry term
 F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Adding the term for the tangent direction
-tau = Constant(hmax) #time step
+#tau = Constant(hmax) #time step
+tau = Constant(0.4) #test
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
@@ -116,10 +117,10 @@ D = Defect.dat.data_ro.max()
 #Initial isometry defect
 PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
 
-#Store result as hdf5 file
-with CheckpointFile("sol.h5", 'a') as afile:
-    afile.save_mesh(mesh)
-func = Function(V, name='sol')
+##Store result as hdf5 file
+#with CheckpointFile("sol.h5", 'a') as afile:
+#    afile.save_mesh(mesh)
+#func = Function(V, name='sol')
 
 #Computing total energy
 en = .5 * inner(grad(grad(sol.sub(0))), grad(grad(sol.sub(0)))) * dx - inner(f, sol.sub(0)) * dx
@@ -135,8 +136,7 @@ def projection(U, W):
 
 #Iterative solve
 error = 1e3
-eps = 1e-5
-tol = 1e-5 #tol on energy variation
+tol = 1e-4 #tol on energy variation
 E_prev = E
 i = 0
 while error > tol:
@@ -177,7 +177,7 @@ while error > tol:
     PETSc.Sys.Print('  Error energy: %.3e' % error)
     PETSc.Sys.Print('  Total energy: %.3e' % E)
 
-    #Write result
-    func.assign(sol.sub(0))
-    with CheckpointFile("sol.h5", 'a') as afile:
-        afile.save_function(func)
+    ##Write result
+    #func.assign(sol.sub(0))
+    #with CheckpointFile("sol.h5", 'a') as afile:
+    #    afile.save_function(func)
