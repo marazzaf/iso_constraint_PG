@@ -10,7 +10,7 @@ from expm3_fix import expm3
 #parameters["form_compiler"]["quadrature_degree"] = 1 #10
 
 #Square domain
-N = 60 #10 #20 #40 #60
+N = 10 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -60,7 +60,7 @@ F += inner(avg(dot(grad(div(grad(y))), n)), jump(w)) * dS #Term for higher-order
 F += inner(avg(dot(grad(div(grad(w))), n)), jump(y)) * dS #symmetry term
 
 #Volume load
-f = Constant((0, 0, 2.5e-2))
+f = Constant((0, 0, 1)) #Constant((0, 0, 2.5e-2))
 F += -inner(f, w) * dx
 
 #Dirichlet boundary conditions
@@ -83,7 +83,7 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Adding the term for the tangent direction
 #tau = Constant(hmax) #time step
-tau = Constant(0.4) #test
+tau = Constant(0.5) #0.5
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
@@ -95,7 +95,7 @@ F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx #keep
 A = dot(G_prev.T, mu)
 Exp = expm3((dot(mu, G_prev.T) - dot(G_prev, mu.T)))
 Exp = dot(Exp, G_prev)
-F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 0}) #0
+F += inner(grad(y) - dot(Exp, expm2(-A)), v) * dx(metadata={"quadrature_degree": 0})
 
 #Solver parameters
 parameters={
@@ -122,6 +122,11 @@ PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
 #    afile.save_mesh(mesh)
 #func = Function(V, name='sol')
 
+#Setting up problem and solver
+problem = NonlinearVariationalProblem(F, sol)
+solver = NonlinearVariationalSolver(problem)
+
+
 #Computing total energy
 en = .5 * inner(grad(grad(sol.sub(0))), grad(grad(sol.sub(0)))) * dx - inner(f, sol.sub(0)) * dx
 en += .5 * pen_1 / avg(h) * inner(jump(grad(sol.sub(0))), jump(grad(sol.sub(0)))) * dS + .5 * pen_0 / avg(h)**3 * inner(jump(sol.sub(0)), jump(sol.sub(0))) * dS
@@ -139,13 +144,18 @@ error = 1e3
 tol = 1e-4 #tol on energy variation
 E_prev = E
 i = 0
+subiter_count = 0
 while error > tol:
     #One more iteration
     i += 1
     PETSc.Sys.Print('Iteration: %i' % i)
     
     #Solving
-    solve(F == 0, sol, solver_parameters=parameters)
+    #solve(F == 0, sol, solver_parameters=parameters)
+    solver.solve()
+    newton_its = solver.snes.getIterationNumber()
+    #print("  Newton iterations:", newton_its)
+    subiter_count += newton_its
 
     #Extra post-processing
     mu_proj.interpolate(projection(G_prev, sol.sub(1)))
@@ -175,9 +185,11 @@ while error > tol:
     error = abs(E - E_prev) / float(tau)
     E_prev = E
     PETSc.Sys.Print('  Error energy: %.3e' % error)
-    PETSc.Sys.Print('  Total energy: %.3e' % E)
+    PETSc.Sys.Print('  Total energy: %.3e\n' % E)
 
     ##Write result
     #func.assign(sol.sub(0))
     #with CheckpointFile("sol.h5", 'a') as afile:
     #    afile.save_function(func)
+
+print('Total nb subiterations: %i' % subiter_count)

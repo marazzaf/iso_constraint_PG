@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 
 #Square domain
-N = 60 #10 #20 #40 #60
+N = 10 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -35,8 +35,8 @@ w,mu = TestFunctions(Z)
 a = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Gradient flow for isometry constraint
-#tau = Constant(hmax) #time step
-tau = Constant(.4) #test
+tau = Constant(hmax) #time step
+#tau = Constant(.4) #test
 h = CellDiameter(mesh)
 a += inner(grad(grad(y)), grad(grad(w))) / tau * dx #for H^2_h norm
 a += inner(jump(grad(y)), jump(grad(w))) / avg(h) / tau * dS #for H^2_h norm
@@ -65,7 +65,7 @@ a += pen_1 / h * inner(dot(grad(y), n), dot(grad(w),n)) * (ds(1) + ds(3))
 
 #RHS
 #Volume load
-f = Constant((0, 0, 2.5e-2))
+f = Constant((0, 0, 1)) #Constant((0, 0, 2.5e-2))
 L = inner(f, w) * dx
 
 #Other terms
