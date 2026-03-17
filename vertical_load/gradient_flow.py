@@ -36,7 +36,7 @@ a = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Gradient flow for isometry constraint
 tau = Constant(hmax) #time step
-#tau = Constant(.4) #test
+tau = Constant(.5) #test
 h = CellDiameter(mesh)
 a += inner(grad(grad(y)), grad(grad(w))) / tau * dx #for H^2_h norm
 a += inner(jump(grad(y)), jump(grad(w))) / avg(h) / tau * dS #for H^2_h norm

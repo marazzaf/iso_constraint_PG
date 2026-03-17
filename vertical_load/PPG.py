@@ -167,24 +167,21 @@ while error > tol:
     #Updating previous solution
     y_prev.assign(sol.sub(0))
 
-    ##Computing error (H^2_h norm)
-    #delta = sol.sub(0) - y_prev
-    #err1 = norm(grad(grad(delta)), 'l2')**2
-    #err2 = assemble(inner(jump(grad(delta)), jump(grad(delta))) / avg(h) * dS)
-    #err3 = assemble(inner(jump(delta), jump(delta)) / avg(h)**3 * dS)
-    #error = sqrt(err1 + err2 + err3)
-    #PETSc.Sys.Print('  Error: %.3e' % error)
-
     #Print energy and iso defect
     Defect.interpolate(Norm)
     D = Defect.dat.data_ro.max()
     PETSc.Sys.Print('  D_h(y_h): %.3e' % D)
 
+    #Computing convergence test
+    error = norm(sol.sub(1), 'l2')
+    PETSc.Sys.Print('  Error mu: %.3e' % error)
+    
+
     #computing energy error
     E = assemble(en)
-    error = abs(E - E_prev) / float(tau)
+    #error = abs(E - E_prev) / float(tau)
     E_prev = E
-    PETSc.Sys.Print('  Error energy: %.3e' % error)
+    #PETSc.Sys.Print('  Error energy: %.3e' % error)
     PETSc.Sys.Print('  Total energy: %.3e\n' % E)
 
     ##Write result
