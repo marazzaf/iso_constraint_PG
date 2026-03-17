@@ -10,7 +10,7 @@ from expm3_fix import expm3
 #parameters["form_compiler"]["quadrature_degree"] = 1 #10
 
 #Square domain
-N = 10 #10 #20 #40 #60
+N = 40 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -47,8 +47,8 @@ F = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Penalty term for jumps
 h = CellDiameter(mesh)
-pen_1 = Constant(1e2) #Could do less, no?
-pen_0 = Constant(1e2) #Could do less, no?
+pen_1 = Constant(1e2)
+pen_0 = Constant(1e2)
 F += pen_1 / avg(h) * inner(jump(grad(y)), jump(grad(w))) * dS
 F += pen_0 / avg(h)**3 * inner(jump(y), jump(w)) * dS #for DG
 
@@ -83,7 +83,7 @@ F += inner(dot(grad(grad(w)), n), Phi) * (ds(1) + ds(3))
 
 #Adding the term for the tangent direction
 #tau = Constant(hmax) #time step
-tau = Constant(0.5) #0.5
+tau = Constant(5e-2)
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
@@ -124,7 +124,7 @@ PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
 
 #Setting up problem and solver
 problem = NonlinearVariationalProblem(F, sol)
-solver = NonlinearVariationalSolver(problem)
+solver = NonlinearVariationalSolver(problem, solver_parameters=parameters)
 
 
 #Computing total energy
@@ -154,7 +154,7 @@ while error > tol:
     #solve(F == 0, sol, solver_parameters=parameters)
     solver.solve()
     newton_its = solver.snes.getIterationNumber()
-    #print("  Newton iterations:", newton_its)
+    PETSc.Sys.Print("  Newton iterations:", newton_its)
     subiter_count += newton_its
 
     #Extra post-processing
@@ -173,7 +173,7 @@ while error > tol:
     PETSc.Sys.Print('  D_h(y_h): %.3e' % D)
 
     #Computing convergence test
-    error = norm(sol.sub(1), 'l2')
+    error = norm(sol.sub(1), 'l2') / float(tau) #For this way of writing the equations
     PETSc.Sys.Print('  Error mu: %.3e' % error)
     
 
