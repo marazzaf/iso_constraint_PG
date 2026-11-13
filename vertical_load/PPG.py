@@ -10,7 +10,7 @@ from expm3_fix import expm3
 #parameters["form_compiler"]["quadrature_degree"] = 1 #10
 
 #Square domain
-N = 40 #10 #20 #40 #60
+N = 10 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -117,10 +117,10 @@ D = Defect.dat.data_ro.max()
 #Initial isometry defect
 PETSc.Sys.Print('Initial D_h(y_h): %.3e' % D)
 
-##Store result as hdf5 file
-#with CheckpointFile("sol.h5", 'a') as afile:
-#    afile.save_mesh(mesh)
-#func = Function(V, name='sol')
+#Store result as hdf5 file
+with CheckpointFile("sol.h5", 'w') as afile:
+    afile.save_mesh(mesh)
+func = Function(V, name='sol')
 
 #Setting up problem and solver
 problem = NonlinearVariationalProblem(F, sol)
@@ -175,7 +175,6 @@ while error > tol:
     #Computing convergence test
     error = norm(sol.sub(1), 'l2') / float(tau) #For this way of writing the equations
     PETSc.Sys.Print('  Error mu: %.3e' % error)
-    
 
     #computing energy error
     E = assemble(en)
@@ -184,9 +183,9 @@ while error > tol:
     #PETSc.Sys.Print('  Error energy: %.3e' % error)
     PETSc.Sys.Print('  Total energy: %.3e\n' % E)
 
-    ##Write result
-    #func.assign(sol.sub(0))
-    #with CheckpointFile("sol.h5", 'a') as afile:
-    #    afile.save_function(func)
+    #Write result
+    func.assign(sol.sub(0))
+    with CheckpointFile("sol.h5", 'a') as afile:
+        afile.save_function(func)
 
 print('Total nb subiterations: %i' % subiter_count)

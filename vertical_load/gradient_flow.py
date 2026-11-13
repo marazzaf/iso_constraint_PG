@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 
 #Square domain
-N = 10 #10 #20 #40 #60
+N = 60 #10 #20 #40 #60
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
@@ -19,6 +19,7 @@ W = TensorFunctionSpace(mesh, 'DG', 0, symmetry=True)
 Z = V * W
 PETSc.Sys.Print('Nb dof: %i' % Z.dim())
 PETSc.Sys.Print('Nb cells: %i' % (W.dim()//3))
+sys.exit()
 
 #Dirichlet boundary conditions
 x = SpatialCoordinate(mesh)
@@ -36,7 +37,7 @@ a = inner(grad(grad(y)), grad(grad(w))) * dx
 
 #Gradient flow for isometry constraint
 tau = Constant(hmax) #time step
-tau = Constant(.5) #test
+#tau = Constant(.5) #test
 h = CellDiameter(mesh)
 a += inner(grad(grad(y)), grad(grad(w))) / tau * dx #for H^2_h norm
 a += inner(jump(grad(y)), jump(grad(w))) / avg(h) / tau * dS #for H^2_h norm

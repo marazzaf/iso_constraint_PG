@@ -74,10 +74,12 @@ F += inner(dot(grad(grad(w)), n), Phi) * ds(1)
 
 #Adding the term for the tangent direction
 tau = Constant(hmax) #time step
+sys.exit()
 F += inner(mu, grad(w)) / tau * dx
 
 #Adding the terms for the Lagrange multiplier
-F += inner(gamma, dot(grad(w).T, grad(y)) + dot(grad(y).T, grad(w))) * dx #test
+#F += inner(gamma, dot(grad(w).T, grad(y_prev)) + dot(grad(y_prev).T, grad(w))) * dx #original
+F += inner(gamma, dot(grad(w).T, G_prev) + dot(G_prev.T, grad(w))) * dx #test
 F += inner(zeta, dot(mu.T, G_prev) + dot(G_prev.T, mu)) * dx
 
 #Last line of the equation with the exponential of the Stiefel manifold

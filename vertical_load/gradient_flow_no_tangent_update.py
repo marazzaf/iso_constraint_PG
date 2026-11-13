@@ -4,7 +4,7 @@ from firedrake.output import VTKFile
 import sys
 
 #Square domain
-N = 50
+N = 20
 H = 4
 mesh = RectangleMesh(N, N, H, H, diagonal='crossed', name='mesh')
 
