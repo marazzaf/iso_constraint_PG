@@ -28,8 +28,8 @@ a += pen_0 / avg(h)**3 * inner(jump(u), jump(v)) * dS #for DG
 n = FacetNormal(mesh)
 #a += -inner(dot(avg(grad(grad(u))), n('+')), jump(grad(v))) * dS
 #a += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(u))) * dS #symmetry term
-a += -inner(avg(dot(grad(grad(u)), n)), jump(grad(v))) * dS
-a += -inner(avg(dot(grad(grad(v)), n)), jump(grad(u))) * dS #symmetry term
+a += -inner(dot(avg(grad(grad(u))), n('+')), jump(grad(v))) * dS
+a += -inner(dot(avg(grad(grad(v))), n('+')), jump(grad(u))) * dS #symmetry term
 
 #Volume load
 f = Constant((0, 0, 2.5e-2))

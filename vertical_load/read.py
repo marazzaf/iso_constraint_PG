@@ -2,7 +2,7 @@ from firedrake import *
 from firedrake.output import VTKFile
 import sys
 
-with CheckpointFile("sol.h5", 'r') as afile:
+with CheckpointFile(sys.argv[1], 'r') as afile:
     mesh = afile.load_mesh("mesh")
     sol = afile.load_function(mesh, "sol")
 

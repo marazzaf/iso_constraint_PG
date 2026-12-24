@@ -2,7 +2,7 @@ from firedrake import *
 from firedrake.petsc import PETSc
 import sys
 
-with CheckpointFile("sol.h5", 'r') as afile: #LVPP $gf
+with CheckpointFile(sys.argv[1], 'r') as afile: #LVPP $gf
     mesh = afile.load_mesh("mesh")
     y = afile.load_function(mesh, "sol") #sol #solution
 
